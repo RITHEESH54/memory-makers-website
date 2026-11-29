@@ -1,4 +1,3 @@
-
 {
   "name": "memory-makers",
   "version": "1.0.0",
@@ -10,6 +9,7 @@
   },
   "dependencies": {
     "gsap": "^3.14.2",
+    "lenis": "^1.3.29",
     "lucide-react": "^0.468.0",
     "next": "^15.5.0",
     "react": "^19.1.0",

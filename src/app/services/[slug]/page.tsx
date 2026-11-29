@@ -16,6 +16,12 @@ function createSlug(name: string) {
     .replace(/^-|-$/g, "");
 }
 
+export function generateStaticParams() {
+  return services.map((service) => ({
+    slug: createSlug(service.name),
+  }));
+}
+
 export default async function ServicePage({ params }: Props) {
   const { slug } = await params;
 
@@ -36,9 +42,7 @@ export default async function ServicePage({ params }: Props) {
       <header className="collection-header">
         <Link href="/" className="brand">
           <span className="brand-name">MEMORY MAKERS</span>
-          <span className="brand-caption">
-            Crafting Experiences
-          </span>
+          <span className="brand-caption">Crafting Experiences</span>
         </Link>
 
         <Link
@@ -51,9 +55,7 @@ export default async function ServicePage({ params }: Props) {
       </header>
 
       <section className="service-detail-hero">
-        <p className="eyebrow">
-          {category?.title} COLLECTION
-        </p>
+        <p className="eyebrow">{category?.title} COLLECTION</p>
 
         <h1>{service.name}</h1>
 

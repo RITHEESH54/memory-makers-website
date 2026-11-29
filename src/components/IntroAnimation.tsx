@@ -95,7 +95,7 @@ export default function IntroAnimation() {
         </div>
       </div>
 
-      <p className="intro-caption">CRAFTING EXPERIENCES</p>
+      <p className="intro-caption">CRA  FTING EXPERIENCES</p>
     </div>
   );
 }
