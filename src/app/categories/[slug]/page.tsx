@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
-import { categories, services } from "../../../data/services";
-
+import { categories } from "../../../data/services";
+import { prisma } from "@/lib/prisma";
+export const dynamic = "force-dynamic";
 function createSlug(name: string) {
   return name
     .toLowerCase()
@@ -25,9 +26,16 @@ export default async function CategoryPage({ params }: Props) {
     notFound();
   }
 
-  const categoryServices = services.filter(
-    (service) => service.category === slug
-  );
+  // Load services directly from PostgreSQL
+  const categoryServices = await prisma.service.findMany({
+    where: {
+      category: slug,
+      isActive: true,
+    },
+    orderBy: {
+      sortOrder: "asc",
+    },
+  });
 
   return (
     <main className="collection-page">
@@ -79,24 +87,36 @@ export default async function CategoryPage({ params }: Props) {
 
         <div className="service-grid">
           {categoryServices.map((service, index) => (
-  <Link
-    href={`/services/${createSlug(service.name)}`}
-    className="service-card"
-    key={service.name}
-  >
-    <div className="service-image">
-      <span>
-        {String(index + 1).padStart(2, "0")}
-      </span>
-      <ArrowUpRight size={20} />
-    </div>
+            <Link
+              href={`/services/${createSlug(service.name)}`}
+              className="service-card"
+              key={service.id}
+            >
+              <div
+  className="service-image"
+  style={{
+    backgroundImage: service.image
+      ? `url("${service.image}")`
+      : "none",
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+    backgroundColor: "#eee5df",
+  }}
+>
+  <span>
+    {String(index + 1).padStart(2, "0")}
+  </span>
+  <ArrowUpRight size={20} />
+</div>
 
-    <div className="service-card-info">
-      <h3>{service.name}</h3>
-      <p>Discover this experience with Memory Makers.</p>
-    </div>
-  </Link>
-))}
+              <div className="service-card-info">
+                <h3>{service.name}</h3>
+                <p>
+                  Discover this experience with Memory Makers.
+                </p>
+              </div>
+            </Link>
+          ))}
         </div>
       </section>
 

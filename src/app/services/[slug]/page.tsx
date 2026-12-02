@@ -2,7 +2,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { categories, services } from "../../../data/services";
+import { categories } from "../../../data/services";
+import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -16,14 +19,50 @@ function createSlug(name: string) {
     .replace(/^-|-$/g, "");
 }
 
-export function generateStaticParams() {
-  return services.map((service) => ({
-    slug: createSlug(service.name),
-  }));
+function getVideoEmbedUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+
+    if (parsed.hostname.includes("youtu.be")) {
+      const videoId = parsed.pathname.slice(1);
+      return videoId
+        ? `https://www.youtube.com/embed/${videoId}`
+        : null;
+    }
+
+    if (parsed.hostname.includes("youtube.com")) {
+      const videoId = parsed.searchParams.get("v");
+
+      if (videoId) {
+        return `https://www.youtube.com/embed/${videoId}`;
+      }
+
+      if (parsed.pathname.startsWith("/embed/")) {
+        return url;
+      }
+    }
+
+    if (parsed.hostname.includes("vimeo.com")) {
+      const videoId = parsed.pathname.split("/").filter(Boolean).pop();
+
+      if (videoId && /^\d+$/.test(videoId)) {
+        return `https://player.vimeo.com/video/${videoId}`;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
 }
 
 export default async function ServicePage({ params }: Props) {
   const { slug } = await params;
+
+  const services = await prisma.service.findMany({
+    where: { isActive: true },
+    orderBy: { sortOrder: "asc" },
+  });
 
   const service = services.find(
     (item) => createSlug(item.name) === slug
@@ -36,6 +75,16 @@ export default async function ServicePage({ params }: Props) {
   const category = categories.find(
     (item) => item.id === service.category
   );
+
+  if (!category) {
+    notFound();
+  }
+
+  const galleryImages = service.galleryImages || [];
+  const videoUrl = service.videoUrl || "";
+  const videoEmbedUrl = videoUrl
+    ? getVideoEmbedUrl(videoUrl)
+    : null;
 
   return (
     <main className="service-detail-page">
@@ -50,19 +99,19 @@ export default async function ServicePage({ params }: Props) {
           className="back-link"
         >
           <ArrowLeft size={15} />
-          Back to {category?.title}
+          Back to {category.title}
         </Link>
       </header>
 
+      {/* SERVICE HERO */}
       <section className="service-detail-hero">
-        <p className="eyebrow">{category?.title} COLLECTION</p>
+        <p className="eyebrow">{category.title} COLLECTION</p>
 
         <h1>{service.name}</h1>
 
         <p>
-          Discover an unforgettable experience with
-          Memory Makers. Make your celebration special
-          with our {service.name} experience.
+          {service.description ||
+            `Discover an unforgettable experience with Memory Makers. Make your celebration special with our ${service.name} experience.`}
         </p>
 
         <Link href="/enquiry" className="primary-button">
@@ -70,43 +119,134 @@ export default async function ServicePage({ params }: Props) {
           <ArrowRight size={16} />
         </Link>
 
-        <div className="service-detail-art" />
+        {service.image ? (
+          <div
+            className="service-detail-art"
+            style={{
+              backgroundImage: `url("${service.image}")`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              backgroundRepeat: "no-repeat",
+            }}
+          />
+        ) : (
+          <div className="service-detail-art" />
+        )}
       </section>
 
+      {/* SERVICE INFORMATION */}
       <section className="service-detail-content">
         <div className="service-detail-heading">
           <p className="eyebrow">THE EXPERIENCE</p>
           <h2>Made for moments that matter.</h2>
+
           <p>
-            More information, photographs, videos,
-            pricing and specifications for this service
-            will be available here.
+            {service.description ||
+              `Explore our ${service.name} experience, created to make your celebration memorable.`}
           </p>
+
+          {service.price !== null && (
+            <p style={{ marginTop: 16, fontWeight: 600 }}>
+              Price: ₹{service.price}
+            </p>
+          )}
+
+          {service.features.length > 0 && (
+            <div style={{ marginTop: 20 }}>
+              <h3>Experience Features</h3>
+              <ul>
+                {service.features.map((feature, index) => (
+                  <li key={`${feature}-${index}`}>{feature}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
 
-        <div className="service-gallery">
-          <div className="gallery-placeholder">
-            <span>IMAGE 01</span>
+        {/* IMAGE GALLERY */}
+        {galleryImages.length > 0 && (
+          <div className="service-gallery">
+            {galleryImages.map((image, index) => (
+              <div
+                className="gallery-placeholder"
+                key={`${image}-${index}`}
+                style={{
+                  backgroundImage: `url("${image}")`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                  backgroundRepeat: "no-repeat",
+                  minHeight: 220,
+                }}
+              >
+                <span>IMAGE {String(index + 1).padStart(2, "0")}</span>
+              </div>
+            ))}
           </div>
-          <div className="gallery-placeholder">
-            <span>IMAGE 02</span>
-          </div>
-          <div className="gallery-placeholder">
-            <span>IMAGE 03</span>
-          </div>
-        </div>
+        )}
 
-        <div className="service-video">
-          <p className="eyebrow">SEE IT IN ACTION</p>
-          <h2>Experience the moment.</h2>
-          <div className="video-placeholder">
-            DEMO VIDEO WILL APPEAR HERE
-          </div>
-        </div>
+        {/* VIDEO SECTION */}
+        {videoUrl && (
+          <div className="service-video">
+            <p className="eyebrow">SEE IT IN ACTION</p>
+            <h2>Experience the moment.</h2>
 
+            <div
+              className="video-placeholder"
+              style={{
+                width: "100%",
+                overflow: "hidden",
+                borderRadius: 12,
+                background: "#211816",
+              }}
+            >
+              {videoEmbedUrl ? (
+                <iframe
+                  src={videoEmbedUrl}
+                  title={`${service.name} demo video`}
+                  width="100%"
+                  style={{
+                    display: "block",
+                    aspectRatio: "16 / 9",
+                    border: 0,
+                  }}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                />
+              ) : (
+                <video
+                  src={videoUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    aspectRatio: "16 / 9",
+                    objectFit: "contain",
+                  }}
+                >
+                  Your browser does not support video playback.
+                </video>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* SHOW A MESSAGE WHEN NO MEDIA IS ADDED */}
+        {!service.image &&
+          galleryImages.length === 0 &&
+          !videoUrl && (
+            <div className="service-video">
+              <p className="eyebrow">MORE TO DISCOVER</p>
+              <h2>New memories are on the way.</h2>
+            </div>
+          )}
+
+        {/* ENQUIRY */}
         <div className="service-enquiry">
           <p className="eyebrow">READY TO MAKE MEMORIES?</p>
           <h2>Bring this experience to your event.</h2>
+
           <Link href="/enquiry" className="primary-button">
             Make An Enquiry
             <ArrowRight size={16} />

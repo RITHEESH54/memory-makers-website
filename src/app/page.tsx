@@ -1,12 +1,15 @@
+
 import HomeAnimations from "@/components/HomeAnimations";
 import Link from "next/link";
 import { ArrowDownRight, ArrowRight } from "lucide-react";
 import { categories } from "@/data/services";
+import ContactPopup from "@/components/ContactPopup";
 
 export default function HomePage() {
   return (
     <main>
-        <HomeAnimations />
+      <HomeAnimations />
+
       {/* Navigation */}
       <header className="site-header">
         <Link href="/" className="brand">
@@ -189,19 +192,19 @@ export default function HomePage() {
             <Link href="/enquiry">Enquiry</Link>
           </div>
 
-          <div className="footer-links">
-            <h4>Collections</h4>
-            <Link href="/categories/games">Games</Link>
-            <Link href="/categories/photos">Photos</Link>
-            <Link href="/categories/gifts">Gifts</Link>
-          </div>
+   <div className="footer-links">
+  <h4>Collections</h4>
+  <Link href="/collections/games">Games</Link>
+  <Link href="/collections/photos">Photos</Link>
+  <Link href="/collections/gifts">Gifts</Link>
+</div>
 
           <div className="footer-links">
-            <h4>Get in Touch</h4>
-            <Link href="/enquiry">Plan Your Event</Link>
-            <a href="#contact">Contact Us</a>
-          </div>
-        </div>
+  <h4>Get in Touch</h4>
+  <Link href="/enquiry">Plan Your Event</Link>
+  <ContactPopup />
+</div>
+    </div>
 
         <div className="footer-bottom">
           <span>

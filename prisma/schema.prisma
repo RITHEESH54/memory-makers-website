@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+
+model Enquiry {
+  id              String   @id @default(uuid())
+  name            String
+  email           String?
+  phone           String
+  eventType       String?
+  eventDate       String?
+  location        String?
+  venue           String?
+  address         String?
+  selectedServices String[] @default([])
+  message         String?
+  status          String   @default("PENDING")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+
+
+model Service {
+  id            String   @id @default(uuid())
+  name          String
+  category      String
+  description   String?
+  price         Float?
+  image         String?
+  galleryImages String[] @default([])
+  videoUrl      String?
+  features      String[] @default([])
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+model Media {
+  id        String   @id @default(uuid())
+  title     String
+  category  String
+  type      String
+  url       String
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model SiteSetting {
+  id                 String   @id @default("main")
+  businessName       String   @default("MEMORY MAKERS")
+  businessEmail      String?
+  businessPhone      String?
+  businessAddress    String?
+  websiteTitle       String   @default("MEMORY MAKERS")
+  websiteDescription String?
+  updatedAt          DateTime @updatedAt
+}

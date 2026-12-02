@@ -27,3 +27,5 @@ Thumbs.db
 # Editor files
 .vscode/*
 !.vscode/extensions.json
+
+/src/generated/prisma
