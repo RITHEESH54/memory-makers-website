@@ -11,6 +11,17 @@ type Props = {
   params: Promise<{ slug: string }>;
 };
 
+// Safely convert Prisma JSON values into string arrays.
+function getStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter(
+    (item): item is string => typeof item === "string"
+  );
+}
+
 function createSlug(name: string) {
   return name
     .toLowerCase()
@@ -19,18 +30,25 @@ function createSlug(name: string) {
     .replace(/^-|-$/g, "");
 }
 
-function getVideoEmbedUrl(url: string) {
+function getVideoEmbedUrl(url: string): string | null {
   try {
     const parsed = new URL(url);
 
-    if (parsed.hostname.includes("youtu.be")) {
+    if (
+      parsed.hostname === "youtu.be" ||
+      parsed.hostname.endsWith(".youtu.be")
+    ) {
       const videoId = parsed.pathname.slice(1);
+
       return videoId
         ? `https://www.youtube.com/embed/${videoId}`
         : null;
     }
 
-    if (parsed.hostname.includes("youtube.com")) {
+    if (
+      parsed.hostname === "youtube.com" ||
+      parsed.hostname.endsWith(".youtube.com")
+    ) {
       const videoId = parsed.searchParams.get("v");
 
       if (videoId) {
@@ -42,8 +60,14 @@ function getVideoEmbedUrl(url: string) {
       }
     }
 
-    if (parsed.hostname.includes("vimeo.com")) {
-      const videoId = parsed.pathname.split("/").filter(Boolean).pop();
+    if (
+      parsed.hostname === "vimeo.com" ||
+      parsed.hostname.endsWith(".vimeo.com")
+    ) {
+      const videoId = parsed.pathname
+        .split("/")
+        .filter(Boolean)
+        .pop();
 
       if (videoId && /^\d+$/.test(videoId)) {
         return `https://player.vimeo.com/video/${videoId}`;
@@ -60,8 +84,12 @@ export default async function ServicePage({ params }: Props) {
   const { slug } = await params;
 
   const services = await prisma.service.findMany({
-    where: { isActive: true },
-    orderBy: { sortOrder: "asc" },
+    where: {
+      isActive: true,
+    },
+    orderBy: {
+      sortOrder: "asc",
+    },
   });
 
   const service = services.find(
@@ -80,8 +108,13 @@ export default async function ServicePage({ params }: Props) {
     notFound();
   }
 
-  const galleryImages = service.galleryImages || [];
+  // MySQL stores these fields as JSON.
+  // Validate them before using array methods.
+  const galleryImages = getStringArray(service.galleryImages);
+  const features = getStringArray(service.features);
+
   const videoUrl = service.videoUrl || "";
+
   const videoEmbedUrl = videoUrl
     ? getVideoEmbedUrl(videoUrl)
     : null;
@@ -91,7 +124,9 @@ export default async function ServicePage({ params }: Props) {
       <header className="collection-header">
         <Link href="/" className="brand">
           <span className="brand-name">MEMORY MAKERS</span>
-          <span className="brand-caption">Crafting Experiences</span>
+          <span className="brand-caption">
+            Crafting Experiences
+          </span>
         </Link>
 
         <Link
@@ -105,7 +140,9 @@ export default async function ServicePage({ params }: Props) {
 
       {/* SERVICE HERO */}
       <section className="service-detail-hero">
-        <p className="eyebrow">{category.title} COLLECTION</p>
+        <p className="eyebrow">
+          {category.title} COLLECTION
+        </p>
 
         <h1>{service.name}</h1>
 
@@ -138,6 +175,7 @@ export default async function ServicePage({ params }: Props) {
       <section className="service-detail-content">
         <div className="service-detail-heading">
           <p className="eyebrow">THE EXPERIENCE</p>
+
           <h2>Made for moments that matter.</h2>
 
           <p>
@@ -146,17 +184,26 @@ export default async function ServicePage({ params }: Props) {
           </p>
 
           {service.price !== null && (
-            <p style={{ marginTop: 16, fontWeight: 600 }}>
+            <p
+              style={{
+                marginTop: 16,
+                fontWeight: 600,
+              }}
+            >
               Price: ₹{service.price}
             </p>
           )}
 
-          {service.features.length > 0 && (
+          {/* EXPERIENCE FEATURES */}
+          {features.length > 0 && (
             <div style={{ marginTop: 20 }}>
               <h3>Experience Features</h3>
+
               <ul>
-                {service.features.map((feature, index) => (
-                  <li key={`${feature}-${index}`}>{feature}</li>
+                {features.map((feature, index) => (
+                  <li key={`${feature}-${index}`}>
+                    {feature}
+                  </li>
                 ))}
               </ul>
             </div>
@@ -178,7 +225,9 @@ export default async function ServicePage({ params }: Props) {
                   minHeight: 220,
                 }}
               >
-                <span>IMAGE {String(index + 1).padStart(2, "0")}</span>
+                <span>
+                  IMAGE {String(index + 1).padStart(2, "0")}
+                </span>
               </div>
             ))}
           </div>
@@ -188,6 +237,7 @@ export default async function ServicePage({ params }: Props) {
         {videoUrl && (
           <div className="service-video">
             <p className="eyebrow">SEE IT IN ACTION</p>
+
             <h2>Experience the moment.</h2>
 
             <div
@@ -232,19 +282,23 @@ export default async function ServicePage({ params }: Props) {
           </div>
         )}
 
-        {/* SHOW A MESSAGE WHEN NO MEDIA IS ADDED */}
+        {/* EMPTY MEDIA MESSAGE */}
         {!service.image &&
           galleryImages.length === 0 &&
           !videoUrl && (
             <div className="service-video">
               <p className="eyebrow">MORE TO DISCOVER</p>
+
               <h2>New memories are on the way.</h2>
             </div>
           )}
 
-        {/* ENQUIRY */}
+        {/* ENQUIRY SECTION */}
         <div className="service-enquiry">
-          <p className="eyebrow">READY TO MAKE MEMORIES?</p>
+          <p className="eyebrow">
+            READY TO MAKE MEMORIES?
+          </p>
+
           <h2>Bring this experience to your event.</h2>
 
           <Link href="/enquiry" className="primary-button">

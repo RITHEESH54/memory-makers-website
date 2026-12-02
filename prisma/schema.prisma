@@ -1,9 +1,10 @@
+
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -16,59 +17,58 @@ model Admin {
   updatedAt DateTime @updatedAt
 }
 
-
 model Enquiry {
-  id              String   @id @default(uuid())
-  name            String
-  email           String?
-  phone           String
-  eventType       String?
-  eventDate       String?
-  location        String?
-  venue           String?
-  address         String?
-  selectedServices String[] @default([])
-  message         String?
-  status          String   @default("PENDING")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id               String   @id @default(uuid())
+  name             String
+  email            String?
+  phone            String
+  eventType        String?
+  eventDate        String?
+  location         String?  @db.Text
+  venue            String?  @db.Text
+  address          String?  @db.Text
+  selectedServices Json     @default("[]")
+  message          String?  @db.Text
+  status           String   @default("PENDING")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }
-
-
 
 model Service {
   id            String   @id @default(uuid())
   name          String
   category      String
-  description   String?
+  description   String?  @db.Text
   price         Float?
-  image         String?
-  galleryImages String[] @default([])
-  videoUrl      String?
-  features      String[] @default([])
+  image         String?  @db.Text
+  galleryImages Json     @default("[]")
+  videoUrl      String?  @db.Text
+  features      Json     @default("[]")
   isActive      Boolean  @default(true)
   sortOrder     Int      @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }
+
 model Media {
   id        String   @id @default(uuid())
   title     String
   category  String
   type      String
-  url       String
+  url       String   @db.Text
   isActive  Boolean  @default(true)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
 model SiteSetting {
   id                 String   @id @default("main")
   businessName       String   @default("MEMORY MAKERS")
   businessEmail      String?
   businessPhone      String?
-  businessAddress    String?
+  businessAddress    String?  @db.Text
   websiteTitle       String   @default("MEMORY MAKERS")
-  websiteDescription String?
+  websiteDescription String?  @db.Text
   updatedAt          DateTime @updatedAt
 }
