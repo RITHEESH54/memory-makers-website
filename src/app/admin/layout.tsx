@@ -89,8 +89,10 @@ export default function AdminLayout({
   }, []);
 
   useEffect(() => {
+    if (pathname === "/admin/login") return;
+
     void loadNotifications();
-  }, [loadNotifications]);
+  }, [loadNotifications, pathname]);
 
   // Load administrator profile
   async function handleProfileClick() {
