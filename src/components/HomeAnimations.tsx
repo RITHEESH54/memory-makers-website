@@ -128,8 +128,7 @@ export default function HomeAnimations() {
       // GENERAL SCROLL REVEALS
 
       gsap.utils.toArray<HTMLElement>(
-        ".intro-section > *"
-      ).forEach((element) => {
+".intro-section > :not(.sakura-background)"      ).forEach((element) => {
         gsap.from(element, {
           y: 55,
           opacity: 0,

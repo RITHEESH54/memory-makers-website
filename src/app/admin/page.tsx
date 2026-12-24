@@ -1,14 +1,10 @@
-
 import Link from "next/link";
 import {
   Gamepad2,
   Camera,
   Gift,
-  IndianRupee,
-  Image,
   MessageSquare,
-  Plus,
-  Search,
+  ArrowUpRight,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 
@@ -18,20 +14,44 @@ export default async function AdminPage() {
   const [
     totalServices,
     activeServices,
-    totalEnquiries,
-    pendingEnquiries,
+    enquiryGroups,
     gamesCount,
     photosCount,
     giftsCount,
   ] = await Promise.all([
     prisma.service.count(),
-    prisma.service.count({ where: { isActive: true } }),
-    prisma.enquiry.count(),
-    prisma.enquiry.count({ where: { status: "PENDING" } }),
-    prisma.service.count({ where: { category: "games" } }),
-    prisma.service.count({ where: { category: "photos" } }),
-    prisma.service.count({ where: { category: "gifts" } }),
+    prisma.service.count({
+      where: { isActive: true },
+    }),
+    prisma.enquiry.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
+    prisma.service.count({
+      where: { category: "games" },
+    }),
+    prisma.service.count({
+      where: { category: "photos" },
+    }),
+    prisma.service.count({
+      where: { category: "gifts" },
+    }),
   ]);
+
+  const statusCounts = new Map(
+    enquiryGroups.map((item) => [
+      item.status,
+      item._count._all,
+    ])
+  );
+
+  const getCount = (status: string) =>
+    statusCounts.get(status) || 0;
+
+  const totalEnquiries = enquiryGroups.reduce(
+    (sum, item) => sum + item._count._all,
+    0
+  );
 
   const stats = [
     {
@@ -51,32 +71,115 @@ export default async function AdminPage() {
     },
     {
       label: "Pending Enquiries",
-      value: pendingEnquiries,
+      value: getCount("PENDING"),
       note: "Require attention",
     },
   ];
 
+  const statuses = [
+    {
+      label: "Completed",
+      count: getCount("COMPLETED"),
+      color: "#528165",
+    },
+    {
+      label: "Pending",
+      count: getCount("PENDING"),
+      color: "#C49442",
+    },
+    {
+      label: "Confirmed",
+      count: getCount("CONFIRMED"),
+      color: "#803D54",
+    },
+    {
+      label: "Contacted",
+      count: getCount("CONTACTED"),
+      color: "#648BA5",
+    },
+    {
+      label: "Cancelled",
+      count: getCount("CANCELLED"),
+      color: "#A39A93",
+    },
+  ];
+
+  const otherCount =
+    totalEnquiries -
+    statuses.reduce((sum, item) => sum + item.count, 0);
+
+  if (otherCount > 0) {
+    statuses.push({
+      label: "Other",
+      count: otherCount,
+      color: "#80756E",
+    });
+  }
+
+  const collections = [
+    {
+      title: "Games",
+      count: gamesCount,
+      icon: Gamepad2,
+    },
+    {
+      title: "Photos",
+      count: photosCount,
+      icon: Camera,
+    },
+    {
+      title: "Gifts",
+      count: giftsCount,
+      icon: Gift,
+    },
+  ];
+
+  let percentage = 0;
+
+  const gradientStops = statuses
+    .filter((item) => item.count > 0)
+    .map((item) => {
+      const start = percentage;
+
+      percentage +=
+        (item.count / totalEnquiries) * 100;
+
+      return `${item.color} ${start}% ${percentage}%`;
+    });
+
+  const chartBackground =
+    totalEnquiries > 0
+      ? `conic-gradient(${gradientStops.join(",")})`
+      : "#cdbda6";
+
   return (
-    <>
+    <div className="overview-dashboard">
+
+      {/* WELCOME */}
+
       <section className="admin-welcome">
         <div>
-          <p className="admin-eyebrow">YOUR BUSINESS AT A GLANCE</p>
+          <p className="admin-eyebrow">
+            YOUR BUSINESS AT A GLANCE
+          </p>
+
           <h2>Welcome back.</h2>
+
           <p>
-            Manage your experiences and keep every
-            celebration running smoothly.
+            Manage your experiences and monitor
+            your customer enquiries.
           </p>
         </div>
-
-        <Link href="/admin/services/new" className="admin-add-button">
-          <Plus size={17} />
-          Add New Service
-        </Link>
       </section>
+
+      {/* FOUR STATISTICS CARDS */}
 
       <section className="admin-stats">
         {stats.map((stat) => (
-          <article className="admin-stat-card" key={stat.label}>
+          <article
+            className="admin-stat-card"
+            key={stat.label}
+          >
             <p>{stat.label}</p>
             <h3>{stat.value}</h3>
             <span>{stat.note}</span>
@@ -84,103 +187,128 @@ export default async function AdminPage() {
         ))}
       </section>
 
-      <section className="admin-content-grid">
-        <div className="admin-panel">
-          <div className="admin-panel-heading">
-            <div>
-              <p className="admin-eyebrow">YOUR COLLECTIONS</p>
-              <h2>Service categories</h2>
+      <div className="overview-grid">
+
+        {/* ENQUIRY CIRCULAR CHART */}
+
+        <section className="overview-card overview-analytics">
+          <div className="overview-heading">
+            <h2>Enquiry Overview</h2>
+            <p>Track the progress of customer enquiries.</p>
+          </div>
+
+          <div
+            className="overview-donut"
+            style={{ background: chartBackground }}
+            aria-hidden="true"
+          >
+            <div className="overview-donut-center">
+              <strong>{totalEnquiries}</strong>
+              <span>Total Enquiries</span>
             </div>
           </div>
 
-          <div className="admin-category-list">
-            <div>
-              <Gamepad2 size={22} />
-              <span>
-                <strong>Games</strong>
-                <small>{gamesCount} experiences</small>
-              </span>
-              <Link href="/admin/games">View</Link>
-            </div>
+          <div className="overview-status-list">
+            {statuses.map((item) => (
+              <div
+                className="overview-status-row"
+                key={item.label}
+              >
+                <span
+                  className="overview-status-dot"
+                  style={{ background: item.color }}
+                />
 
-            <div>
-              <Camera size={22} />
-              <span>
-                <strong>Photos</strong>
-                <small>{photosCount} experiences</small>
-              </span>
-              <Link href="/admin/photos">View</Link>
-            </div>
+                <span>{item.label}</span>
 
-            <div>
-              <Gift size={22} />
-              <span>
-                <strong>Gifts</strong>
-                <small>{giftsCount} experiences</small>
-              </span>
-              <Link href="/admin/gifts">View</Link>
-            </div>
+                <strong>{item.count}</strong>
+              </div>
+            ))}
           </div>
-        </div>
+        </section>
 
-        <div className="admin-panel">
-          <div className="admin-panel-heading">
-            <div>
-              <p className="admin-eyebrow">QUICK ACCESS</p>
-              <h2>Management tools</h2>
-            </div>
+        {/* YOUR COLLECTIONS */}
+
+        <section className="overview-card overview-collections">
+          <div className="overview-heading">
+            <p className="admin-eyebrow">
+              YOUR COLLECTIONS
+            </p>
+
+            <h2>Service categories</h2>
           </div>
 
-          <div className="admin-quick-links">
-            <Link href="/admin/services/new" className="admin-quick-link">
-              <Plus size={17} />
-              Create a service
-            </Link>
+          <div className="overview-collection-list">
+            {collections.map((item) => {
+              const Icon = item.icon;
 
-            <Link href="/admin/pricing" className="admin-quick-link">
-              <IndianRupee size={17} />
-              Update pricing
-            </Link>
+              return (
+                <div
+                  className="overview-collection-row"
+                  key={item.title}
+                >
+                  <div className="overview-category-icon">
+                    <Icon size={20} />
+                  </div>
 
-            <Link href="/admin/media" className="admin-quick-link">
-              <Image size={17} />
-              Manage photographs
-            </Link>
+                  <div className="overview-collection-info">
+                    <strong>{item.title}</strong>
 
-            <Link href="/admin/enquiries" className="admin-quick-link">
-              <MessageSquare size={17} />
-              View enquiries
-            </Link>
+                    <span>
+                      {item.count} experiences
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        </div>
-      </section>
 
-      <section className="admin-panel admin-enquiries">
-        <div className="admin-panel-heading">
-          <div>
-            <p className="admin-eyebrow">CUSTOMER ACTIVITY</p>
+          <Link
+            href="/admin/services"
+            className="overview-text-link"
+          >
+            Manage Services
+            <ArrowUpRight size={16} />
+          </Link>
+        </section>
+
+        {/* CUSTOMER ACTIVITY */}
+
+        <section className="overview-card overview-activity">
+          <div className="overview-heading">
+            <p className="admin-eyebrow">
+              CUSTOMER ACTIVITY
+            </p>
+
             <h2>Recent enquiries</h2>
           </div>
-          <Link href="/admin/enquiries" aria-label="View enquiries">
-            <Search size={18} />
-          </Link>
-        </div>
 
-        <div className="admin-empty-state">
-          <MessageSquare size={28} />
-          <h3>View your enquiries</h3>
-          <p>
-            Open your enquiries page to review customer requests
-            and manage their celebration journey.
-          </p>
-          <Link href="/admin/enquiries">View All Enquiries</Link>
-        </div>
-      </section>
+          <div className="overview-activity-content">
+            <MessageSquare size={30} />
+
+            <h3>View your enquiries</h3>
+
+            <p>
+              Review customer requests and manage
+              their celebration journey.
+            </p>
+
+            <Link
+              href="/admin/enquiries"
+              className="overview-action-button"
+            >
+              View All Enquiries
+              <ArrowUpRight size={15} />
+            </Link>
+          </div>
+        </section>
+
+      </div>
 
       <footer className="admin-footer">
         MEMORY MAKERS ADMINISTRATION
         <span>CRAFTING EXPERIENCES.</span>
       </footer>
-    </>
+    </div>
   );
 }

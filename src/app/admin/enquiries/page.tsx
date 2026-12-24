@@ -1,7 +1,17 @@
-
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  CalendarDays,
+  MapPin,
+  Phone,
+  Mail,
+  ChevronDown,
+  Check,
+  Clock,
+  MessageSquare,
+  Loader2,
+} from "lucide-react";
 
 type Enquiry = {
   id: string;
@@ -12,6 +22,7 @@ type Enquiry = {
   eventDate: string | null;
   location: string | null;
   venue: string | null;
+  address?: string | null;
   selectedServices: string[];
   message: string | null;
   status: string;
@@ -19,18 +30,151 @@ type Enquiry = {
 };
 
 const statuses = [
-  "PENDING",
-  "CONTACTED",
-  "CONFIRMED",
-  "COMPLETED",
-  "CANCELLED",
+  { value: "PENDING", label: "Pending" },
+  { value: "CONTACTED", label: "Contacted" },
+  { value: "CONFIRMED", label: "Confirmed" },
+  { value: "COMPLETED", label: "Completed" },
+  { value: "CANCELLED", label: "Cancelled" },
 ];
+
+function formatDate(value: string | null) {
+  if (!value) return "Not specified";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/* CUSTOM STATUS SELECTOR */
+
+function StatusPicker({
+  status,
+  disabled,
+  saving,
+  onChange,
+}: {
+  status: string;
+  disabled: boolean;
+  saving: boolean;
+  onChange: (status: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  const currentStatus =
+    statuses.find((item) => item.value === status)?.label ||
+    status;
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handleOutside(event: PointerEvent) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [open]);
+
+  return (
+    <div className="mm-status-picker" ref={containerRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="mm-status-trigger"
+        disabled={disabled}
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen(!open)}
+      >
+        {saving ? (
+          <Loader2 size={15} className="mm-spinner" />
+        ) : (
+          <span className="mm-status-dot" />
+        )}
+
+        {saving ? "Updating..." : currentStatus}
+
+        <ChevronDown size={15} />
+      </button>
+
+      {open && !disabled && (
+        <div
+          id={menuId}
+          className="mm-status-menu"
+          role="group"
+          aria-label="Choose enquiry status"
+        >
+          {statuses.map((item) => (
+            <button
+              type="button"
+              key={item.value}
+              data-status={item.value}
+              className="mm-status-option"
+              aria-pressed={status === item.value}
+              onClick={() => {
+                setOpen(false);
+                triggerRef.current?.focus();
+
+                if (status !== item.value) {
+                  onChange(item.value);
+                }
+              }}
+            >
+              <span className="mm-status-dot" />
+
+              {item.label}
+
+              {status === item.value && (
+                <Check size={15} />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ENQUIRIES PAGE */
 
 export default function AdminEnquiriesPage() {
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
+
+  const [updateError, setUpdateError] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     async function loadEnquiries() {
@@ -41,13 +185,15 @@ export default function AdminEnquiriesPage() {
 
         const data = await response.json();
 
-        if (!response.ok) {
-          if (response.status === 401) {
-            window.location.href = "/admin/login";
-            return;
-          }
+        if (response.status === 401) {
+          window.location.href = "/admin/login";
+          return;
+        }
 
-          throw new Error(data.error || "Unable to load enquiries.");
+        if (!response.ok) {
+          throw new Error(
+            data.error || "Unable to load enquiries."
+          );
         }
 
         setEnquiries(data.enquiries || []);
@@ -67,7 +213,7 @@ export default function AdminEnquiriesPage() {
 
   async function updateStatus(id: string, status: string) {
     setUpdatingId(id);
-    setError("");
+    setUpdateError(null);
 
     try {
       const response = await fetch("/api/enquiries", {
@@ -80,8 +226,15 @@ export default function AdminEnquiriesPage() {
 
       const data = await response.json();
 
+      if (response.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
+
       if (!response.ok) {
-        throw new Error(data.error || "Unable to update status.");
+        throw new Error(
+          data.error || "Unable to update status."
+        );
       }
 
       setEnquiries((previous) =>
@@ -92,142 +245,203 @@ export default function AdminEnquiriesPage() {
         )
       );
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update status."
-      );
+      setUpdateError({
+        id,
+        message:
+          err instanceof Error
+            ? err.message
+            : "Unable to update status.",
+      });
     } finally {
       setUpdatingId("");
     }
   }
 
   return (
-    <main style={{
-      padding: "40px",
-      minHeight: "100vh",
-      background: "#f8f5f0",
-      color: "#382329"
-    }}>
-      <p style={{
-        color: "#98747a",
-        letterSpacing: "3px",
-        fontSize: "12px"
-      }}>
-        MEMORY MAKERS
-      </p>
+    <div className="mm-enquiries">
 
-      <h1 style={{
-        fontSize: "32px",
-        marginBottom: "8px"
-      }}>
-        Customer Enquiries
-      </h1>
+      {/* PAGE HEADER */}
 
-      <p style={{ color: "#806f70", marginBottom: "30px" }}>
-        Manage and review your customer enquiries.
-      </p>
+      <header className="mm-enquiries-header">
+        <div>
+          <h2>Customer Enquiries</h2>
 
-      <div style={{
-        background: "#ffffff",
-        padding: "24px",
-        borderRadius: "12px",
-        border: "1px solid #eadfe0"
-      }}>
-        <h2 style={{ fontSize: "20px", marginBottom: "20px" }}>
-          All Enquiries ({enquiries.length})
-        </h2>
-
-        {loading && <p>Loading enquiries...</p>}
-
-        {error && (
-          <p role="alert" style={{ color: "#b42318", marginBottom: "15px" }}>
-            {error}
+          <p>
+            Manage customer requests and upcoming events.
           </p>
-        )}
+        </div>
 
-        {!loading && !error && enquiries.length === 0 && (
-          <p>No enquiries found.</p>
-        )}
+        <div className="mm-enquiry-count">
+          <strong>{enquiries.length}</strong>
+          <span>Total Enquiries</span>
+        </div>
+      </header>
 
+      {loading && (
+        <div className="mm-enquiry-empty">
+          <Loader2 size={25} className="mm-spinner" />
+          <p>Loading enquiries...</p>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="mm-enquiry-error">
+          {error}
+        </p>
+      )}
+
+      {!loading && !error && enquiries.length === 0 && (
+        <div className="mm-enquiry-empty">
+          <MessageSquare size={32} />
+          <h3>No enquiries yet</h3>
+        </div>
+      )}
+
+      {/* ENQUIRY CARDS */}
+
+      <div className="mm-enquiry-list">
         {!loading && enquiries.map((item) => (
           <article
             key={item.id}
-            style={{
-              padding: "20px 0",
-              borderTop: "1px solid #eadfe0"
-            }}
+            className="mm-enquiry-card"
+            data-status={item.status}
           >
-            <h3 style={{ fontSize: "18px", marginBottom: "10px" }}>
-              {item.name}
-            </h3>
+            <div className="mm-enquiry-head">
 
-            <p>Phone: {item.phone}</p>
-            <p>Email: {item.email || "Not provided"}</p>
-            <p>Event: {item.eventType || "Not specified"}</p>
-            <p>Date: {item.eventDate || "Not specified"}</p>
-            <p>Location: {item.location || "Not specified"}</p>
-            <p>Venue: {item.venue || "Not specified"}</p>
+              {/* CUSTOMER INFORMATION */}
 
-            <p style={{ marginTop: "10px" }}>
-              <strong>Selected Services:</strong>{" "}
-              {item.selectedServices?.join(", ") || "None"}
-            </p>
+              <div className="mm-customer-info">
 
-            {item.message && (
-              <p style={{ marginTop: "10px" }}>
-                <strong>Message:</strong> {item.message}
-              </p>
-            )}
+                <p className="mm-event-type">
+                  {item.eventType || "Event enquiry"}
+                </p>
 
-            <div style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-              flexWrap: "wrap",
-              marginTop: "15px"
-            }}>
-              <strong>Status:</strong>
+                <h3>{item.name}</h3>
 
-              <select
-                value={item.status}
-                disabled={updatingId === item.id}
-                onChange={(event) =>
-                  updateStatus(item.id, event.target.value)
-                }
-                style={{
-                  padding: "9px 12px",
-                  border: "1px solid #d8c5c8",
-                  borderRadius: "6px",
-                  background: "#fff",
-                  color: "#382329",
-                  cursor: "pointer"
-                }}
-              >
-                {statuses.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
+                <StatusPicker
+                  status={item.status}
+                  disabled={Boolean(updatingId)}
+                  saving={updatingId === item.id}
+                  onChange={(status) =>
+                    updateStatus(item.id, status)
+                  }
+                />
 
-              {updatingId === item.id && (
-                <span style={{ fontSize: "13px", color: "#98747a" }}>
-                  Updating...
-                </span>
-              )}
+                <div className="mm-contact-details">
+                  <a href={`tel:${item.phone.replace(/[^\d+]/g, "")}`}>
+                    <Phone size={16} />
+                    {item.phone}
+                  </a>
+
+                  {item.email && (
+                    <a href={`mailto:${item.email}`}>
+                      <Mail size={16} />
+                      {item.email}
+                    </a>
+                  )}
+                </div>
+
+                {updateError?.id === item.id && (
+                  <p
+                    role="alert"
+                    className="mm-enquiry-error"
+                  >
+                    {updateError.message}
+                  </p>
+                )}
+              </div>
+
+              {/* HIGHLIGHTED DATE AND VENUE */}
+
+              <div className="mm-event-panel">
+
+                <div className="mm-event-detail">
+                  <CalendarDays size={22} />
+
+                  <div>
+                    <span>EVENT DATE</span>
+                    <strong>
+                      {formatDate(item.eventDate)}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="mm-event-divider" />
+
+                <div className="mm-event-detail">
+                  <MapPin size={22} />
+
+                  <div>
+                    <span>VENUE</span>
+
+                    <strong>
+                      {item.venue || "Not specified"}
+                    </strong>
+
+                    {item.location && (
+                      <p>{item.location}</p>
+                    )}
+
+                    {item.address && (
+                      <p>{item.address}</p>
+                    )}
+                  </div>
+                </div>
+
+              </div>
             </div>
 
-            <p style={{
-              color: "#98747a",
-              fontSize: "12px",
-              marginTop: "12px"
-            }}>
-              Received: {new Date(item.createdAt).toLocaleString()}
-            </p>
+            {/* SELECTED SERVICES */}
+
+            <div className="mm-enquiry-services">
+              <h4>Selected Services</h4>
+
+              <div className="mm-service-tags">
+                {item.selectedServices?.length ? (
+                  item.selectedServices.map((service, index) => (
+                    <span key={`${service}-${index}`}>
+                      {service}
+                    </span>
+                  ))
+                ) : (
+                  <p>No services selected.</p>
+                )}
+              </div>
+            </div>
+
+            {/* CUSTOMER MESSAGE */}
+
+            {item.message && (
+              <div className="mm-enquiry-message">
+                <h4>
+                  <MessageSquare size={15} />
+                  Customer Message
+                </h4>
+
+                <p>{item.message}</p>
+              </div>
+            )}
+
+            {/* RECEIVED DATE */}
+
+            <footer className="mm-enquiry-footer">
+              <Clock size={14} />
+
+              <span>
+                Received:{" "}
+                {new Date(item.createdAt).toLocaleString(
+                  "en-IN",
+                  {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }
+                )}
+              </span>
+            </footer>
+
           </article>
         ))}
       </div>
-    </main>
+    </div>
   );
 }

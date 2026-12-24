@@ -64,7 +64,7 @@ export default async function CollectionPage({ params }: Props) {
     <main
       style={{
         minHeight: "100vh",
-        background: "#f7f1eb",
+        background: "var(--page-bg)",
         color: "#342421",
       }}
     >
@@ -171,7 +171,7 @@ export default async function CollectionPage({ params }: Props) {
                   style={{
                     overflow: "hidden",
                     borderRadius: 12,
-                    background: "#fff",
+                    background: "var(--surface-bg)",
                     boxShadow: "0 8px 25px rgba(50,30,25,0.08)",
                   }}
                 >

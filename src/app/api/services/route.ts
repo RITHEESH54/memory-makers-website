@@ -1,7 +1,9 @@
-
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
+import { deleteUnusedBlob } from "@/lib/blob-cleanup";
+
+export const runtime = "nodejs";
 
 function isStringArray(value: unknown): value is string[] {
   return (
@@ -21,6 +23,37 @@ function validPrice(value: unknown) {
 
 function validOptionalText(value: unknown) {
   return value === null || typeof value === "string";
+}
+
+type ServiceMedia = {
+  image: string | null;
+  galleryImages: string[];
+  videoUrl: string | null;
+};
+
+function getMediaUrls(service: ServiceMedia): string[] {
+  return [
+    ...new Set(
+      [
+        service.image,
+        ...service.galleryImages,
+        service.videoUrl,
+      ].filter(
+        (url): url is string =>
+          typeof url === "string" && url.trim().length > 0
+      )
+    ),
+  ];
+}
+
+async function cleanupMedia(urls: string[]) {
+  if (process.env.ENABLE_BLOB_CLEANUP !== "true") {
+    return;
+  }
+
+  for (const url of new Set(urls)) {
+    await deleteUnusedBlob(url);
+  }
 }
 
 // GET: Fetch all services
@@ -353,10 +386,30 @@ export async function PATCH(request: Request) {
       data.sortOrder = body.sortOrder;
     }
 
+    const existingService = await prisma.service.findUnique({
+      where: { id },
+    });
+
+    if (!existingService) {
+      return NextResponse.json(
+        { error: "Service not found." },
+        { status: 404 }
+      );
+    }
+
     const service = await prisma.service.update({
       where: { id },
       data,
     });
+
+    const oldUrls = getMediaUrls(existingService);
+    const newUrls = new Set(getMediaUrls(service));
+
+    const removedUrls = oldUrls.filter(
+      (url) => !newUrls.has(url)
+    );
+
+    await cleanupMedia(removedUrls);
 
     return NextResponse.json(service);
   } catch (error) {
@@ -393,9 +446,11 @@ export async function DELETE(request: Request) {
       );
     }
 
-    await prisma.service.delete({
+    const service = await prisma.service.delete({
       where: { id: body.id },
     });
+
+    await cleanupMedia(getMediaUrls(service));
 
     return NextResponse.json({
       success: true,

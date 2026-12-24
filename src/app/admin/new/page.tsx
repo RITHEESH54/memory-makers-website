@@ -9,7 +9,6 @@ import {
   Image,
   Settings,
   ArrowUpRight,
-  Plus,
   Eye,
   Clock,
   CalendarDays,
@@ -138,14 +137,6 @@ export default function AdminDashboard() {
                 everything that makes your events memorable.
               </p>
             </div>
-
-            <Link
-              href="/admin/services/new"
-              className="admin-add-service"
-            >
-              <Plus size={17} />
-              Add New Service
-            </Link>
           </section>
 
           <section className="admin-stats-grid">

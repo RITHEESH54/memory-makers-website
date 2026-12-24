@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowDownRight, ArrowRight } from "lucide-react";
 import { categories } from "@/data/services";
 import ContactPopup from "@/components/ContactPopup";
+import SakuraBackground from "@/components/SakuraBackground";
 
 export default function HomePage() {
   return (
@@ -31,7 +32,8 @@ export default function HomePage() {
       </header>
 
       {/* Hero Section */}
-      <section className="hero">
+      <section className="hero sakura-host">
+  <SakuraBackground variant="hero" />
         <div className="hero-content">
           <p className="eyebrow">
             WHERE EVERY MOMENT BECOMES A MEMORY
@@ -67,7 +69,8 @@ export default function HomePage() {
       </section>
 
       {/* About Section */}
-      <section className="section intro-section" id="about">
+      <section className="section intro-section sakura-host" id="about">
+  <SakuraBackground />
         <div className="section-heading">
           <p className="eyebrow">THE MEMORY MAKERS EXPERIENCE</p>
 
@@ -93,9 +96,10 @@ export default function HomePage() {
 
       {/* Categories Section */}
       <section
-        className="section categories-section"
-        id="services"
-      >
+  className="section categories-section sakura-host"
+  id="services"
+>
+  <SakuraBackground />
         <div className="section-heading">
           <p className="eyebrow">DISCOVER WHAT WE CREATE</p>
 
@@ -142,9 +146,10 @@ export default function HomePage() {
 
       {/* Enquiry Section */}
       <section
-        className="section featured-section"
-        id="experience"
-      >
+  className="section featured-section sakura-host"
+  id="experience"
+>
+  <SakuraBackground />
         <div className="featured-box">
           <div>
             <p className="eyebrow">

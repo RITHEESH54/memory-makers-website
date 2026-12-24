@@ -1,9 +1,7 @@
-
 import { NextResponse } from "next/server";
+import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { getAdminSession } from "@/lib/auth";
-import { mkdir, writeFile } from "fs/promises";
 import path from "path";
-import { randomUUID } from "crypto";
 
 export const runtime = "nodejs";
 
@@ -18,87 +16,72 @@ const allowedTypes: Record<string, string[]> = {
 
 export async function POST(request: Request) {
   try {
-    const adminId = await getAdminSession();
+    const body = (await request.json()) as HandleUploadBody;
 
-    if (!adminId) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const response = await handleUpload({
+      body,
+      request,
 
-    const formData = await request.formData();
-    const file = formData.get("file");
+      onBeforeGenerateToken: async (pathname, clientPayload) => {
+        const adminId = await getAdminSession();
 
-    if (!(file instanceof File)) {
-      return NextResponse.json(
-        { error: "Please select a file." },
-        { status: 400 }
-      );
-    }
+        if (!adminId) {
+          throw new Error("Unauthorized");
+        }
 
-    const extensions = allowedTypes[file.type];
+        const payload = JSON.parse(clientPayload || "{}");
+        const contentType = payload.contentType;
 
-    if (!extensions) {
-      return NextResponse.json(
-        { error: "Only JPG, PNG, WEBP, GIF, MP4 and WEBM files are allowed." },
-        { status: 400 }
-      );
-    }
+        if (
+          typeof contentType !== "string" ||
+          !Object.hasOwn(allowedTypes, contentType)
+        ) {
+          throw new Error("Unsupported file type.");
+        }
 
-    const extension = path.extname(file.name).toLowerCase();
+        const extension = path.extname(pathname).toLowerCase();
 
-    if (!extensions.includes(extension)) {
-      return NextResponse.json(
-        { error: "The file extension does not match its file type." },
-        { status: 400 }
-      );
-    }
+        if (!allowedTypes[contentType].includes(extension)) {
+          throw new Error("Invalid file extension.");
+        }
 
-    const isVideo = file.type.startsWith("video/");
-    const maxSize = isVideo ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
+        const isVideo = contentType.startsWith("video/");
 
-    if (file.size > maxSize) {
-      return NextResponse.json(
-        {
-          error: isVideo
-            ? "Video must be 100 MB or smaller."
-            : "Image must be 10 MB or smaller.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const uploadDirectory = path.join(
-      process.cwd(),
-      "public",
-      "uploads"
-    );
-
-    await mkdir(uploadDirectory, { recursive: true });
-
-    const filename = `${randomUUID()}${extension}`;
-    const filePath = path.join(uploadDirectory, filename);
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    await writeFile(filePath, buffer);
-
-    return NextResponse.json(
-      {
-        success: true,
-        url: `/uploads/${filename}`,
-        type: isVideo ? "video" : "image",
-        message: "File uploaded successfully.",
+        return {
+          allowedContentTypes: [contentType],
+          maximumSizeInBytes: isVideo
+            ? 100 * 1024 * 1024
+            : 10 * 1024 * 1024,
+          addRandomSuffix: true,
+          allowOverwrite: false,
+          tokenPayload: JSON.stringify({
+            adminId,
+          }),
+        };
       },
-      { status: 201 }
-    );
+
+      onUploadCompleted: async ({ blob }) => {
+        console.log("Cloud upload completed:", blob.pathname);
+      },
+    });
+
+    return NextResponse.json(response);
   } catch (error) {
     console.error("Upload error:", error);
 
     return NextResponse.json(
-      { error: "Unable to upload file." },
-      { status: 500 }
+      {
+        error:
+          error instanceof Error && error.message === "Unauthorized"
+            ? "Unauthorized"
+            : "Unable to authorize file upload.",
+      },
+      {
+        status:
+          error instanceof Error && error.message === "Unauthorized"
+            ? 401
+            : 400,
+      }
     );
   }
 }

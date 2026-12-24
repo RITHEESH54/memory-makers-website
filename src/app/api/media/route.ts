@@ -1,7 +1,7 @@
-
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
+import { deleteUnusedBlob } from "@/lib/blob-cleanup";
 
 export const runtime = "nodejs";
 
@@ -144,6 +144,7 @@ export async function PATCH(request: Request) {
           { status: 400 }
         );
       }
+
       data.title = body.title.trim();
     }
 
@@ -154,6 +155,7 @@ export async function PATCH(request: Request) {
           { status: 400 }
         );
       }
+
       data.category = body.category;
     }
 
@@ -164,6 +166,7 @@ export async function PATCH(request: Request) {
           { status: 400 }
         );
       }
+
       data.type = body.type;
     }
 
@@ -177,6 +180,7 @@ export async function PATCH(request: Request) {
           { status: 400 }
         );
       }
+
       data.url = body.url;
     }
 
@@ -187,6 +191,7 @@ export async function PATCH(request: Request) {
           { status: 400 }
         );
       }
+
       data.isActive = body.isActive;
     }
 
@@ -200,6 +205,7 @@ export async function PATCH(request: Request) {
           { status: 400 }
         );
       }
+
       data.sortOrder = body.sortOrder;
     }
 
@@ -208,7 +214,10 @@ export async function PATCH(request: Request) {
       data,
     });
 
-    return NextResponse.json({ success: true, media });
+    return NextResponse.json({
+      success: true,
+      media,
+    });
   } catch (error) {
     console.error("Media update error:", error);
 
@@ -219,7 +228,7 @@ export async function PATCH(request: Request) {
   }
 }
 
-// DELETE: Remove a media record
+// DELETE: Remove media and optionally clean up Blob storage
 export async function DELETE(request: Request) {
   try {
     const adminId = await getAdminSession();
@@ -240,11 +249,20 @@ export async function DELETE(request: Request) {
       );
     }
 
-    await prisma.media.delete({
+    const media = await prisma.media.delete({
       where: { id: body.id },
     });
 
-    return NextResponse.json({ success: true });
+    let blobDeleted = false;
+
+    if (process.env.ENABLE_BLOB_CLEANUP === "true") {
+      blobDeleted = await deleteUnusedBlob(media.url);
+    }
+
+    return NextResponse.json({
+      success: true,
+      blobDeleted,
+    });
   } catch (error) {
     console.error("Media deletion error:", error);
 

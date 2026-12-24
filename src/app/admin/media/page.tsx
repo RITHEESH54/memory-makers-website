@@ -1,5 +1,6 @@
 
 "use client";
+import { upload } from "@vercel/blob/client";
 
 import { useEffect, useRef, useState, type FormEvent, type DragEvent } from "react";
 import {
@@ -164,21 +165,18 @@ export default function MediaLibraryPage() {
       setBusy(true);
       setStage("Uploading your file...");
 
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const uploadResponse = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
-
-      const uploadData = await uploadResponse.json();
-
-      if (!uploadResponse.ok || !uploadData.url) {
-        throw new Error(
-          uploadData.message || "File upload failed."
-        );
-      }
+      const uploadData = await upload(file.name, file, {
+  access: "public",
+  handleUploadUrl: "/api/upload",
+  contentType: file.type,
+  multipart: isVideo,
+  clientPayload: JSON.stringify({
+    contentType: file.type,
+  }),
+  onUploadProgress: ({ percentage }) => {
+    setStage(`Uploading... ${Math.round(percentage)}%`);
+  },
+});
 
       setStage("Saving to your media library...");
 

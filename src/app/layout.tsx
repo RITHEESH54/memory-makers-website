@@ -2,7 +2,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
-import LogoIntro from "@/components/LogoIntro";
 import SmoothScroll from "@/components/SmoothScroll";
 import ScrollProgress from "@/components/ScrollProgress";
 import BackToTop from "@/components/BackToTop";
@@ -49,7 +48,6 @@ export default function RootLayout({
       <body>
         <SmoothScroll>
           <ScrollProgress />
-          <LogoIntro />
           {children}
           <BackToTop />
         </SmoothScroll>

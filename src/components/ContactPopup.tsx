@@ -192,7 +192,7 @@ export default function ContactPopup() {
           max-width: 490px;
           max-height: 90vh;
           overflow-y: auto;
-          background: #f8f2eb;
+          background: var(--surface-bg);
           border: 1px solid #e6d9ce;
           border-radius: 14px;
           padding: 42px 35px 28px;

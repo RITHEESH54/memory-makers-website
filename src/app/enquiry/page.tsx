@@ -1,1760 +1,580 @@
-
 "use client";
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  ArrowLeft,
-  ArrowUpRight,
-  Check,
-  Sparkles,
-  CalendarDays,
-  MapPin,
-  PartyPopper,
-  ShieldCheck,
-  Clock3,
-  Mail,
-  Star,
+  ArrowLeft, ArrowRight, Check, CalendarDays, MapPin, Heart, Cake,
+  BriefcaseBusiness, GraduationCap, PartyPopper, Sparkles, Gamepad2,
+  Camera, Gift, Search, X, ShieldCheck, Loader2, CircleCheck,
 } from "lucide-react";
 
-type PublicService = {
-  id: string;
-  name: string;
-  category: string;
+type PublicService = { id: string; name: string; category: string };
+type Details = {
+  name: string; phone: string; email: string; eventType: string;
+  eventDate: string; location: string; venue: string; address: string; message: string;
 };
 
-const serviceCategories = [
-  { key: "games", label: "Games" },
-  { key: "photos", label: "Photos" },
-  { key: "gifts", label: "Gifts" },
+const emptyDetails: Details = {
+  name: "", phone: "", email: "", eventType: "", eventDate: "",
+  location: "", venue: "", address: "", message: "",
+};
+
+const eventTypes = [
+  { label: "Wedding", icon: Heart },
+  { label: "Birthday", icon: Cake },
+  { label: "Corporate Event", icon: BriefcaseBusiness },
+  { label: "College Event", icon: GraduationCap },
+  { label: "Private Party", icon: PartyPopper },
+  { label: "Other", icon: Sparkles },
 ];
 
+const categories = [
+  { key: "games", label: "Games", icon: Gamepad2 },
+  { key: "photos", label: "Photos", icon: Camera },
+  { key: "gifts", label: "Gifts", icon: Gift },
+];
+
+function formatEventDate(value: string) {
+  if (!value) return "Not selected";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-IN", {
+    day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+  });
+}
+
 export default function EnquiryPage() {
-  const [selectedServices, setSelectedServices] = useState<string[]>([]);
+  const [details, setDetails] = useState<Details>(emptyDetails);
   const [services, setServices] = useState<PublicService[]>([]);
+  const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [servicesLoading, setServicesLoading] = useState(true);
   const [servicesError, setServicesError] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [search, setSearch] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Load active services from PostgreSQL
-  useEffect(() => {
-    async function loadServices() {
-      try {
-        setServicesError("");
-
-        const response = await fetch("/api/public/services", {
-          cache: "no-store",
-        });
-
-        if (!response.ok) {
-          throw new Error("Unable to load available experiences.");
-        }
-
-        const data: unknown = await response.json();
-
-        if (!Array.isArray(data)) {
-          throw new Error("The services response is invalid.");
-        }
-
-        setServices(data as PublicService[]);
-      } catch (error) {
-        console.error("Enquiry services loading error:", error);
-
-        setServicesError(
-          error instanceof Error
-            ? error.message
-            : "Unable to load available experiences."
-        );
-      } finally {
-        setServicesLoading(false);
+  async function loadServices(signal?: AbortSignal) {
+    setServicesLoading(true);
+    setServicesError("");
+    try {
+      const response = await fetch("/api/public/services", {
+        cache: "no-store", signal,
+      });
+      if (!response.ok) throw new Error("Unable to load available experiences.");
+      const data = await response.json();
+      if (!Array.isArray(data)) throw new Error("The services response is invalid.");
+      if (!signal?.aborted) setServices(data as PublicService[]);
+    } catch (error) {
+      if (!signal?.aborted) {
+        setServicesError(error instanceof Error ? error.message : "Unable to load experiences.");
       }
+    } finally {
+      if (!signal?.aborted) setServicesLoading(false);
     }
+  }
 
-    loadServices();
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadServices(controller.signal);
+    return () => controller.abort();
   }, []);
 
-  function toggleService(service: string) {
+  function updateField(field: keyof Details, value: string) {
+    setDetails((current) => ({ ...current, [field]: value }));
+  }
+
+  function toggleService(name: string) {
     setSelectedServices((current) =>
-      current.includes(service)
-        ? current.filter((item) => item !== service)
-        : [...current, service]
+      current.includes(name) ? current.filter((item) => item !== name) : [...current, name]
     );
   }
 
+  const filteredServices = services.filter((service) =>
+    service.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+    (categoryFilter === "all" || service.category.toLowerCase() === categoryFilter)
+  );
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    const form = event.currentTarget;
-    const formData = new FormData(form);
-
-    const payload = {
-      name: formData.get("name"),
-      phone: formData.get("phone"),
-      email: formData.get("email"),
-      eventType: formData.get("eventType"),
-      eventDate: formData.get("eventDate"),
-      location: formData.get("location"),
-      venue: formData.get("venue"),
-      address: formData.get("address"),
-      selectedServices,
-      message: formData.get("message"),
-    };
-
+    if (submitting) return;
+    setSubmitting(true);
+    setErrorMessage("");
     try {
-      setSubmitting(true);
-      setErrorMessage("");
-      setSubmitted(false);
-
       const response = await fetch("/api/enquiries", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...details, selectedServices }),
       });
-
-      const result = await response.json();
-
+      const data = await response.json();
       if (!response.ok) {
-        throw new Error(
-          result.error || result.message || "Enquiry submission failed."
-        );
+        throw new Error(data.error || data.message || "Enquiry submission failed.");
       }
-
-      form.reset();
+      setDetails(emptyDetails);
       setSelectedServices([]);
+      setSearch("");
+      setCategoryFilter("all");
       setSubmitted(true);
-
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: "auto" });
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong. Please try again."
-      );
+      setErrorMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <main className="grand-enquiry-page">
-      <div className="enquiry-ambient ambient-one" />
-      <div className="enquiry-ambient ambient-two" />
-      <div className="enquiry-ambient ambient-three" />
+    <main className="mm-plan">
+      <style>{pageStyles}</style>
+      <div className="mm-plan-wave-background" aria-hidden="true">
+  <div className="mm-plan-wave-side mm-plan-wave-left">
+    <span />
+    <span />
+    <span />
+  </div>
 
-      <div className="enquiry-grain" />
+  <div className="mm-plan-wave-side mm-plan-wave-right">
+    <span />
+    <span />
+    <span />
+  </div>
+</div>
 
-      <header className="grand-enquiry-header">
-        <Link href="/" className="enquiry-brand">
-          <span className="brand-monogram">MM</span>
-          <span className="brand-copy">
-            <strong>MEMORY MAKERS</strong>
-            <small>CRAFTING EXPERIENCES</small>
-          </span>
-        </Link>
-
-        <Link href="/" className="enquiry-back">
-          <ArrowLeft size={15} />
-          <span>Back to Home</span>
-        </Link>
+      <header className="mm-plan-header">
+        <div className="mm-plan-header-inner">
+          <Link href="/" className="mm-plan-brand">
+            <span className="mm-plan-monogram">MM</span>
+            <span><strong>MEMORY MAKERS</strong><small>Crafting Experiences</small></span>
+          </Link>
+          <Link href="/" className="mm-plan-back">
+            <ArrowLeft size={16} /> Back to Home
+          </Link>
+        </div>
       </header>
 
-      <section className="grand-enquiry-hero">
-        <div className="hero-glow" />
-
-        <div className="hero-content">
-          <div className="hero-tag">
-            <span className="tag-line" />
-            <Sparkles size={13} />
-            <span>LET'S CREATE SOMETHING BEAUTIFUL</span>
-            <span className="tag-line" />
-          </div>
-
-          <h1>
-            Every great
-            <br />
-            celebration begins
-            <br />
-            with a <span>memory.</span>
-          </h1>
-
-          <p>
-            Tell us about the moments you want to create.
-            Together, let's make your celebration truly unforgettable.
-          </p>
-
-          <div className="hero-decoration">
-            <span />
-            <Star size={13} />
-            <span />
-          </div>
-        </div>
-
-        <div className="hero-floating-note">
-          <Sparkles size={16} />
-          <div>
-            <strong>Made memorable.</strong>
-            <small>Designed around you.</small>
-          </div>
+      <section className="mm-plan-hero">
+        <div className="mm-plan-wrap">
+          <h1>Let's plan your <em>celebration.</em></h1>
+          <p>Tell us about your occasion, choose the experiences you love, and we'll prepare a personalised quotation.</p>
         </div>
       </section>
 
-      <section className="grand-enquiry-layout">
-        <div className="enquiry-main-column">
-          {submitted && (
-            <div className="enquiry-success">
-              <div className="success-icon">
-                <Check size={24} />
-              </div>
-
-              <div>
-                <h3>Your enquiry has been received!</h3>
-                <p>
-                  Thank you for choosing Memory Makers.
-                  Our team will contact you to discuss your celebration.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSubmitted(false)}
-                aria-label="Dismiss success message"
-              >
-                ×
-              </button>
-            </div>
-          )}
-
-          {errorMessage && (
-            <div className="enquiry-error">
-              {errorMessage}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="grand-enquiry-form">
-            <div className="form-intro">
-              <p className="form-kicker">
-                YOUR PERSONAL CELEBRATION PLAN
-              </p>
-
-              <h2>Let's plan your experience.</h2>
-
-              <p>
-                A few details will help us create something
-                special just for you.
-              </p>
-            </div>
-
-            {/* SECTION 01 */}
-            <div className="grand-form-section">
-              <div className="section-heading">
-                <div className="section-number">01</div>
-
-                <div>
-                  <p>FIRST, A LITTLE INTRODUCTION</p>
-                  <h2>Let's get to know you.</h2>
-                </div>
-              </div>
-
-              <div className="grand-form-grid">
-                <label className="grand-field">
-                  <span>FULL NAME <i>*</i></span>
-                  <input
-                    name="name"
-                    type="text"
-                    placeholder="Your full name"
-                    autoComplete="name"
-                    required
-                  />
-                </label>
-
-                <label className="grand-field">
-                  <span>MOBILE NUMBER <i>*</i></span>
-                  <input
-                    name="phone"
-                    type="tel"
-                    placeholder="+91 XXXXX XXXXX"
-                    autoComplete="tel"
-                    required
-                  />
-                </label>
-
-                <label className="grand-field full-field">
-                  <span>EMAIL ADDRESS</span>
-                  <input
-                    name="email"
-                    type="email"
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* SECTION 02 */}
-            <div className="grand-form-section">
-              <div className="section-heading">
-                <div className="section-number">02</div>
-
-                <div>
-                  <p>THE BIG OCCASION</p>
-                  <h2>What's the celebration?</h2>
-                </div>
-              </div>
-
-              <div className="grand-form-grid">
-                <label className="grand-field">
-                  <span>EVENT TYPE <i>*</i></span>
-
-                  <select name="eventType" required defaultValue="">
-                    <option value="" disabled>
-                      Select event type
-                    </option>
-                    <option>Wedding</option>
-                    <option>Birthday</option>
-                    <option>Corporate Event</option>
-                    <option>College Event</option>
-                    <option>Private Party</option>
-                    <option>Other</option>
-                  </select>
-                </label>
-
-                <label className="grand-field">
-                  <span>EVENT DATE <i>*</i></span>
-                  <input name="eventDate" type="date" required />
-                </label>
-
-                <label className="grand-field">
-                  <span>EVENT LOCATION <i>*</i></span>
-
-                  <input
-                    name="location"
-                    type="text"
-                    placeholder="City / Area"
-                    required
-                  />
-                </label>
-
-                <label className="grand-field">
-                  <span>VENUE NAME</span>
-
-                  <input
-                    name="venue"
-                    type="text"
-                    placeholder="Name of the venue"
-                  />
-                </label>
-
-                <label className="grand-field full-field">
-                  <span>COMPLETE VENUE ADDRESS</span>
-
-                  <textarea
-                    name="address"
-                    rows={3}
-                    placeholder="Enter the complete venue address..."
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* SECTION 03 */}
-            <div className="grand-form-section">
-              <div className="section-heading">
-                <div className="section-number">03</div>
-
-                <div>
-                  <p>MAKE IT EXTRAORDINARY</p>
-                  <h2>Choose your experiences.</h2>
-                </div>
-              </div>
-
-              <p className="selection-intro">
-                Choose the experiences you'd love to bring
-                to your celebration. Select as many as you need.
-              </p>
-
-              {servicesLoading ? (
-                <p className="selection-intro">
-                  Loading available experiences...
-                </p>
-              ) : servicesError ? (
-                <p className="services-load-error" role="alert">
-                  {servicesError} Please refresh the page or contact us
-                  for assistance.
-                </p>
-              ) : (
-                serviceCategories.map(({ key, label }) => {
-                  const options = services.filter(
-                    (service) => service.category.toLowerCase() === key
-                  );
-
-                  if (options.length === 0) return null;
-
-                  return (
-                    <div className="grand-service-group" key={key}>
-                      <div className="service-group-heading">
-                        <span />
-                        <h3>{label}</h3>
-                      </div>
-
-                      <div className="grand-selection-grid">
-                        {options.map((service) => {
-                          const selected = selectedServices.includes(
-                            service.name
-                          );
-
-                          return (
-                            <button
-                              type="button"
-                              key={service.id}
-                              className={`grand-selection-option ${
-                                selected ? "selected" : ""
-                              }`}
-                              onClick={() => toggleService(service.name)}
-                              aria-pressed={selected}
-                            >
-                              <span className="selection-box">
-                                {selected && <Check size={12} />}
-                              </span>
-
-                              <span>{service.name}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-
-              {!servicesLoading &&
-                !servicesError &&
-                services.length === 0 && (
-                  <p className="selection-intro">
-                    No experiences are currently available.
-                    Please check back soon.
-                  </p>
-                )}
-
-              <div className="selection-summary">
-                <Sparkles size={15} />
-                <span>
-                  {selectedServices.length} experience(s) selected
-                </span>
-              </div>
-            </div>
-
-            {/* SECTION 04 */}
-            <div className="grand-form-section last-section">
-              <div className="section-heading">
-                <div className="section-number">04</div>
-
-                <div>
-                  <p>THE LITTLE DETAILS</p>
-                  <h2>Tell us a little more.</h2>
-                </div>
-              </div>
-
-              <label className="grand-field">
-                <span>ADDITIONAL REQUESTS</span>
-
-                <textarea
-                  name="message"
-                  rows={5}
-                  placeholder="Share your ideas, special requests or anything else you'd like us to know..."
-                />
-              </label>
-            </div>
-
-            <input
-              type="hidden"
-              name="selectedServices"
-              value={selectedServices.join(", ")}
-            />
-
-            <button
-              type="submit"
-              className="grand-submit-button"
-              disabled={submitting}
-            >
-              <span>
-                {submitting
-                  ? "SENDING YOUR ENQUIRY..."
-                  : "SUBMIT YOUR ENQUIRY"}
-              </span>
-
-              <ArrowUpRight size={19} />
-              <div className="submit-shine" />
+      {submitted ? (
+        <section className="mm-plan-success mm-plan-wrap" role="status">
+          <CircleCheck size={46} />
+          <h2>Your enquiry has been received!</h2>
+          <p>Thank you for choosing Memory Makers. Our team will contact you to discuss your event.</p>
+          <div className="mm-plan-success-actions">
+            <Link href="/" className="mm-plan-secondary">Back to Home</Link>
+            <button type="button" className="mm-plan-primary" onClick={() => setSubmitted(false)}>
+              Send another enquiry <ArrowRight size={17} />
             </button>
+          </div>
+        </section>
+      ) : (
+        <div className="mm-plan-layout mm-plan-wrap">
+          <form id="mm-plan-form" className="mm-plan-form" onSubmit={handleSubmit}>
+            <fieldset disabled={submitting} className="mm-plan-form-content">
 
-            <p className="grand-disclaimer">
-              <ShieldCheck size={14} />
-              Your information is shared securely with our team.
-              Submitting an enquiry does not confirm a booking.
-            </p>
+              <section className="mm-plan-card">
+                <div className="mm-plan-section-head">
+                  <h2>Contact details</h2>
+                  <p>How can we reach you?</p>
+                </div>
+
+                <div className="mm-plan-fields">
+                  <label className="mm-plan-field">
+                    <span>Full name <b>*</b></span>
+                    <input name="name" autoComplete="name" required placeholder="Enter your full name" value={details.name} onChange={(e) => updateField("name", e.target.value)} />
+                  </label>
+                  <label className="mm-plan-field">
+                    <span>Mobile number <b>*</b></span>
+                    <input name="phone" type="tel" autoComplete="tel" required placeholder="+91 XXXXX XXXXX" value={details.phone} onChange={(e) => updateField("phone", e.target.value)} />
+                  </label>
+                  <label className="mm-plan-field mm-plan-full">
+                    <span>Email address <small>Optional</small></span>
+                    <input name="email" type="email" autoComplete="email" placeholder="you@example.com" value={details.email} onChange={(e) => updateField("email", e.target.value)} />
+                  </label>
+                </div>
+              </section>
+
+              <section className="mm-plan-card">
+                <div className="mm-plan-section-head">
+                  <h2>Event details</h2>
+                  <p>Tell us what you're celebrating and where it's happening.</p>
+                </div>
+
+                <fieldset className="mm-plan-event-fieldset">
+                  <legend>Event type <b>*</b></legend>
+                  <div className="mm-plan-event-options">
+                    {eventTypes.map(({ label, icon: Icon }) => (
+                      <label key={label} className={`mm-plan-event-option ${details.eventType === label ? "is-selected" : ""}`}>
+                        <input
+                          type="radio" name="eventType" value={label} required
+                          checked={details.eventType === label}
+                          onChange={() => updateField("eventType", label)}
+                        />
+                        <Icon size={22} />
+                        <span>{label}</span>
+                        <span className="mm-plan-radio-mark">{details.eventType === label && <Check size={12} />}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div className="mm-plan-fields">
+                  <label className="mm-plan-field">
+                    <span>Event date <b>*</b></span>
+                    <input type="date" name="eventDate" required value={details.eventDate} onChange={(e) => updateField("eventDate", e.target.value)} />
+                  </label>
+                  <label className="mm-plan-field">
+                    <span>City / Area <b>*</b></span>
+                    <input name="location" required placeholder="Event location" value={details.location} onChange={(e) => updateField("location", e.target.value)} />
+                  </label>
+                  <label className="mm-plan-field mm-plan-full">
+                    <span>Venue name <small>Optional</small></span>
+                    <input name="venue" placeholder="Name of the venue" value={details.venue} onChange={(e) => updateField("venue", e.target.value)} />
+                  </label>
+                  <label className="mm-plan-field mm-plan-full">
+                    <span>Venue address <small>Optional</small></span>
+                    <textarea name="address" rows={3} placeholder="Complete venue address" value={details.address} onChange={(e) => updateField("address", e.target.value)} />
+                  </label>
+                </div>
+              </section>
+
+              <section className="mm-plan-card" id="choose-experiences">
+                <div className="mm-plan-selection-heading">
+                  <div className="mm-plan-section-head">
+                    <h2>Choose your experiences</h2>
+                    <p>Select as many services as you like.</p>
+                  </div>
+                  <div className="mm-plan-count" aria-live="polite">
+                    <Check size={16} /> {selectedServices.length} selected
+                  </div>
+                </div>
+
+                <div className="mm-plan-search">
+                  <Search size={18} />
+                  <input type="search" aria-label="Search experiences" placeholder="Find an experience..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                </div>
+
+                <div className="mm-plan-tabs" role="group" aria-label="Filter experiences by category">
+                  {[{ key: "all", label: "All" }, ...categories].map((category) => (
+                    <button
+                      key={category.key} type="button"
+                      aria-pressed={categoryFilter === category.key}
+                      className={categoryFilter === category.key ? "is-selected" : ""}
+                      onClick={() => setCategoryFilter(category.key)}
+                    >{category.label}</button>
+                  ))}
+                </div>
+
+                {servicesLoading ? (
+                  <div className="mm-plan-state" role="status"><Loader2 size={23} className="mm-plan-spin" /> Loading experiences...</div>
+                ) : servicesError ? (
+                  <div className="mm-plan-error" role="alert">
+                    <p>{servicesError} You can still send a general enquiry.</p>
+                    <button type="button" className="mm-plan-secondary" onClick={() => void loadServices()}>Try again</button>
+                  </div>
+                ) : services.length === 0 ? (
+                  <div className="mm-plan-state">No experiences are currently listed. Tell us what you need in Additional requests.</div>
+                ) : filteredServices.length === 0 ? (
+                  <div className="mm-plan-state">
+                    No matching experiences.
+                    <button type="button" className="mm-plan-secondary" onClick={() => { setSearch(""); setCategoryFilter("all"); }}>Clear filters</button>
+                  </div>
+                ) : (
+                  categories.map(({ key, label, icon: Icon }) => {
+                    const items = filteredServices.filter((item) => item.category.toLowerCase() === key);
+                    if (!items.length) return null;
+                    return (
+                      <div className="mm-plan-service-group" key={key}>
+                        <h3><Icon size={19} /> {label}</h3>
+                        <div className="mm-plan-service-grid">
+                          {items.map((item) => {
+                            const selected = selectedServices.includes(item.name);
+                            return (
+                              <button
+                                type="button" key={item.id}
+                                aria-pressed={selected}
+                                className={`mm-plan-service-option ${selected ? "is-selected" : ""}`}
+                                onClick={() => toggleService(item.name)}
+                              >
+                                <span>{item.name}</span>
+                                <span className="mm-plan-checkbox">{selected && <Check size={16} />}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </section>
+
+              <section className="mm-plan-card">
+                <div className="mm-plan-section-head">
+                  <h2>Additional requests</h2>
+                </div>
+                <label className="mm-plan-field">
+                  <span>Anything else we should know? <small>Optional</small></span>
+                  <textarea name="message" rows={4} placeholder="Tell us about your ideas, requirements or special requests..." value={details.message} onChange={(e) => updateField("message", e.target.value)} />
+                </label>
+
+                {errorMessage && <p className="mm-plan-error" role="alert">{errorMessage}</p>}
+
+                <button type="submit" className="mm-plan-primary mm-plan-submit" disabled={submitting}>
+                  {submitting ? <><Loader2 size={18} className="mm-plan-spin" /> Sending enquiry...</> : <>Submit Enquiry <ArrowRight size={19} /></>}
+                </button>
+                <p className="mm-plan-disclaimer"><ShieldCheck size={17} /> Submitting an enquiry does not confirm a booking. Our team will contact you to discuss availability and pricing.</p>
+              </section>
+
+            </fieldset>
           </form>
         </div>
+      )}
 
-        {/* EXPERIENCE SIDEBAR */}
-        <aside className="enquiry-side-column">
-          <div className="experience-card">
-            <div className="experience-card-glow" />
-
-            <p className="side-eyebrow">
-              THE MEMORY MAKERS PROMISE
-            </p>
-
-            <div className="side-star">
-              <Sparkles size={26} />
-            </div>
-
-            <h2>
-              Not just an event.
-              <br />
-              A <span>feeling.</span>
-            </h2>
-
-            <p className="side-description">
-              From exciting experiences to personalised keepsakes,
-              we bring the little details together to make
-              every celebration special.
-            </p>
-
-            <div className="side-divider" />
-
-            <div className="side-feature">
-              <CalendarDays size={19} />
-              <div>
-                <strong>Made for your occasion</strong>
-                <small>Every event deserves something special.</small>
-              </div>
-            </div>
-
-            <div className="side-feature">
-              <PartyPopper size={19} />
-              <div>
-                <strong>Experiences worth sharing</strong>
-                <small>Fun, creativity and unforgettable moments.</small>
-              </div>
-            </div>
-
-            <div className="side-feature">
-              <MapPin size={19} />
-              <div>
-                <strong>Planned around your venue</strong>
-                <small>Tell us where your celebration happens.</small>
-              </div>
-            </div>
-
-            <div className="side-divider" />
-
-            <div className="side-bottom-note">
-              <Star size={14} />
-              <span>LET'S CREATE BEAUTIFUL MEMORIES</span>
-            </div>
-          </div>
-
-          <div className="side-help-card">
-            <div className="help-icon">
-              <Mail size={19} />
-            </div>
-
-            <h3>Have a question?</h3>
-
-            <p>
-              Our team is ready to help you plan
-              your perfect experience.
-            </p>
-
-            <Link href="/#contact">
-              Get in Touch
-              <ArrowUpRight size={14} />
-            </Link>
-          </div>
-
-          <div className="side-assurance">
-            <div>
-              <Clock3 size={17} />
-              <span>We'll be in touch to discuss your plans.</span>
-            </div>
-
-            <div>
-              <ShieldCheck size={17} />
-              <span>Your enquiry is handled with care.</span>
-            </div>
-          </div>
-        </aside>
-      </section>
-
-      <footer className="grand-enquiry-footer">
+      <footer className="mm-plan-footer">
         <span>MEMORY MAKERS</span>
-        <span>CRAFTING EXPERIENCES · CREATING MEMORIES</span>
-        <span>© {new Date().getFullYear()}</span>
+        <span>© {new Date().getFullYear()} Memory Makers. All rights reserved.</span>
       </footer>
-
-      <style jsx>{`
-        .grand-enquiry-page {
-          --burgundy: #542633;
-          --burgundy-dark: #210f17;
-          --cream: #f7f0e9;
-          --gold: #c8a47c;
-          --muted: #a18b80;
-          min-height: 100vh;
-          background:
-            radial-gradient(
-              ellipse at 50% 5%,
-              rgba(115, 65, 76, .19),
-              transparent 40%
-            ),
-            linear-gradient(
-              145deg,
-              #211117 0%,
-              #301722 42%,
-              #1e1117 100%
-            );
-          color: #f8eee6;
-          position: relative;
-          overflow: hidden;
-          isolation: isolate;
-        }
-
-        .enquiry-ambient {
-          position: absolute;
-          width: 480px;
-          height: 480px;
-          border-radius: 50%;
-          filter: blur(110px);
-          opacity: .2;
-          pointer-events: none;
-          z-index: -1;
-          animation: ambientMove 13s ease-in-out infinite alternate;
-        }
-
-        .ambient-one {
-          top: 180px;
-          left: -240px;
-          background: #a45c72;
-        }
-
-        .ambient-two {
-          top: 650px;
-          right: -260px;
-          background: #c69b70;
-          animation-delay: -5s;
-        }
-
-        .ambient-three {
-          bottom: -200px;
-          left: 35%;
-          background: #713b63;
-          animation-delay: -8s;
-        }
-
-        .enquiry-grain {
-          position: absolute;
-          inset: 0;
-          opacity: .12;
-          pointer-events: none;
-          z-index: -1;
-          background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.17'/%3E%3C/svg%3E");
-        }
-
-        .grand-enquiry-header {
-          height: 88px;
-          padding: 0 7%;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          border-bottom: 1px solid rgba(220, 188, 156, .15);
-          position: relative;
-          z-index: 2;
-        }
-
-        .enquiry-brand {
-          display: flex;
-          align-items: center;
-          gap: 13px;
-          color: #f6e9dd;
-          text-decoration: none;
-        }
-
-        .brand-monogram {
-          width: 42px;
-          height: 42px;
-          border: 1px solid rgba(210, 178, 142, .65);
-          display: grid;
-          place-items: center;
-          color: #e0c4a8;
-          font-family: Georgia, serif;
-          font-size: 20px;
-        }
-
-        .brand-copy strong,
-        .brand-copy small {
-          display: block;
-        }
-
-        .brand-copy strong {
-          font-size: 11px;
-          letter-spacing: 2px;
-        }
-
-        .brand-copy small {
-          color: #b69d8e;
-          font-size: 8px;
-          letter-spacing: 2px;
-          margin-top: 6px;
-        }
-
-        .enquiry-back {
-          color: #d9c5b7;
-          font-size: 11px;
-          text-decoration: none;
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          transition: color .25s ease;
-        }
-
-        .enquiry-back:hover {
-          color: #fff;
-        }
-
-        .grand-enquiry-hero {
-          min-height: 440px;
-          display: grid;
-          place-items: center;
-          text-align: center;
-          padding: 76px 20px 90px;
-          position: relative;
-          overflow: hidden;
-        }
-
-        .hero-glow {
-          width: 520px;
-          height: 230px;
-          position: absolute;
-          left: 50%;
-          top: 40%;
-          transform: translate(-50%, -50%);
-          background: rgba(190, 130, 107, .16);
-          filter: blur(100px);
-          pointer-events: none;
-        }
-
-        .hero-content {
-          position: relative;
-          z-index: 1;
-          max-width: 850px;
-        }
-
-        .hero-tag {
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          gap: 13px;
-          color: #d8b795;
-          font-size: 9px;
-          letter-spacing: 3px;
-          margin-bottom: 29px;
-        }
-
-        .hero-tag svg {
-          color: #ddb989;
-          filter: drop-shadow(0 0 7px rgba(224, 187, 139, .8));
-          animation: sparklePulse 2s ease-in-out infinite;
-        }
-
-        .tag-line {
-          width: 35px;
-          height: 1px;
-          background: linear-gradient(90deg, transparent, #b99678);
-        }
-
-        .hero-tag .tag-line:last-child {
-          background: linear-gradient(90deg, #b99678, transparent);
-        }
-
-        .grand-enquiry-hero h1 {
-          font-family: Georgia, 'Times New Roman', serif;
-          font-size: clamp(43px, 6.5vw, 76px);
-          font-weight: 400;
-          line-height: 1.08;
-          letter-spacing: -2px;
-          color: #fff4eb;
-          margin: 0;
-          text-shadow: 0 4px 35px rgba(208, 160, 138, .14);
-        }
-
-        .grand-enquiry-hero h1 span {
-          color: #d7b28e;
-          font-style: italic;
-          text-shadow: 0 0 28px rgba(209, 167, 124, .4);
-        }
-
-        .grand-enquiry-hero > .hero-content > p {
-          max-width: 560px;
-          margin: 22px auto 0;
-          color: #c7b0a5;
-          line-height: 1.9;
-          font-size: 13px;
-          font-weight: 300;
-        }
-
-        .hero-decoration {
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          gap: 13px;
-          color: #d4b38d;
-          margin-top: 30px;
-        }
-
-        .hero-decoration span {
-          width: 32px;
-          height: 1px;
-          background: linear-gradient(90deg, transparent, #c7a17b);
-        }
-
-        .hero-decoration span:last-child {
-          background: linear-gradient(90deg, #c7a17b, transparent);
-        }
-
-        .hero-floating-note {
-          position: absolute;
-          right: 7%;
-          bottom: 65px;
-          display: flex;
-          gap: 11px;
-          align-items: center;
-          padding: 12px 17px;
-          border: 1px solid rgba(220, 185, 151, .25);
-          background: rgba(255,255,255,.035);
-          backdrop-filter: blur(12px);
-          border-radius: 8px;
-          animation: floatNote 5s ease-in-out infinite;
-        }
-
-        .hero-floating-note svg {
-          color: #d8b28b;
-          filter: drop-shadow(0 0 8px rgba(213, 174, 127, .7));
-        }
-
-        .hero-floating-note strong,
-        .hero-floating-note small {
-          display: block;
-        }
-
-        .hero-floating-note strong {
-          color: #f4e5d8;
-          font-size: 10px;
-        }
-
-        .hero-floating-note small {
-          color: #b99e8f;
-          font-size: 9px;
-          margin-top: 4px;
-        }
-
-        .grand-enquiry-layout {
-          width: min(1200px, calc(100% - 60px));
-          margin: 0 auto 100px;
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) 290px;
-          align-items: start;
-          gap: 32px;
-          position: relative;
-          z-index: 2;
-        }
-
-        .enquiry-main-column,
-        .grand-enquiry-form {
-          width: 100%;
-          min-width: 0;
-          box-sizing: border-box;
-        }
-
-        .grand-enquiry-form {
-          background: linear-gradient(
-            145deg,
-            rgba(255,255,255,.98),
-            rgba(248,239,230,.98)
-          );
-          border: 1px solid rgba(224, 192, 163, .55);
-          border-radius: 15px;
-          padding: 42px;
-          color: #362421;
-          box-shadow:
-            0 25px 75px rgba(0,0,0,.23),
-            0 0 38px rgba(198,153,118,.08),
-            inset 0 1px 0 rgba(255,255,255,.9);
-          position: relative;
-          overflow: hidden;
-        }
-
-        .grand-enquiry-form::before {
-          content: "";
-          position: absolute;
-          top: 0;
-          left: 8%;
-          right: 8%;
-          height: 1px;
-          background: linear-gradient(
-            90deg,
-            transparent,
-            #cba37c,
-            transparent
-          );
-          box-shadow: 0 0 14px rgba(202,160,120,.55);
-        }
-
-        .form-intro {
-          padding-bottom: 27px;
-          margin-bottom: 28px;
-          border-bottom: 1px solid #e9ddd3;
-        }
-
-        .form-kicker {
-          color: #a17b65;
-          letter-spacing: 2.3px;
-          font-size: 9px;
-          margin: 0 0 11px;
-        }
-
-        .form-intro h2 {
-          color: #542633;
-          font-family: Georgia, serif;
-          font-weight: 400;
-          font-size: 29px;
-          margin: 0 0 10px;
-          line-height: 1.3;
-        }
-
-        .form-intro > p:last-child {
-          color: #89776e;
-          font-size: 12px;
-          line-height: 1.7;
-          margin: 0;
-        }
-
-        .grand-form-section {
-          width: 100%;
-          box-sizing: border-box;
-          padding: 7px 0 34px;
-          margin-bottom: 28px;
-          border-bottom: 1px solid #e9ddd3;
-        }
-
-        .section-heading {
-          display: flex;
-          align-items: center;
-          gap: 17px;
-          margin-bottom: 27px;
-        }
-
-        .section-number {
-          width: 44px;
-          height: 44px;
-          flex: 0 0 44px;
-          display: grid;
-          place-items: center;
-          border: 1px solid #c9ad96;
-          border-radius: 50%;
-          color: #81505b;
-          font-family: Georgia, serif;
-          font-size: 15px;
-          background: #f7eee7;
-          box-shadow: 0 0 15px rgba(175,125,106,.12);
-        }
-
-        .section-heading > div:last-child {
-          min-width: 0;
-        }
-
-        .section-heading p {
-          color: #a07b67;
-          font-size: 9px;
-          letter-spacing: 2px;
-          margin: 0 0 7px;
-          line-height: 1.5;
-        }
-
-        .section-heading h2 {
-          font-family: Georgia, serif;
-          font-size: 21px;
-          font-weight: 400;
-          color: #542633;
-          line-height: 1.3;
-          margin: 0;
-        }
-
-        .grand-form-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          align-items: start;
-          column-gap: 24px;
-          row-gap: 25px;
-        }
-
-        .grand-field {
-          display: flex;
-          flex-direction: column;
-          align-items: stretch;
-          justify-content: flex-start;
-          gap: 10px;
-          width: 100%;
-          min-width: 0;
-          margin: 0;
-          text-align: left;
-        }
-
-        .grand-field > span {
-          display: flex;
-          align-items: center;
-          min-height: 16px;
-          margin: 0;
-          line-height: 1.5;
-          color: #66544a;
-          font-size: 10px;
-          font-weight: 600;
-          letter-spacing: 1.1px;
-          text-align: left;
-        }
-
-        .grand-field i {
-          color: #a04e5f;
-          font-style: normal;
-        }
-
-        .grand-field input,
-        .grand-field select,
-        .grand-field textarea {
-          display: block;
-          width: 100%;
-          max-width: 100%;
-          min-width: 0;
-          box-sizing: border-box;
-          margin: 0;
-          background: #fff;
-          border: 1px solid #e3d6cb;
-          border-radius: 8px;
-          padding: 14px 16px;
-          color: #3e2b27;
-          font-family: inherit;
-          font-size: 13px;
-          line-height: 1.5;
-          outline: none;
-          text-align: left;
-          transition:
-            border-color .3s ease,
-            box-shadow .3s ease,
-            background .3s ease,
-            transform .3s ease;
-        }
-
-        .grand-field input,
-        .grand-field select {
-          height: 52px;
-          min-height: 52px;
-          padding-top: 0;
-          padding-bottom: 0;
-        }
-
-        .grand-field select {
-          cursor: pointer;
-        }
-
-        .grand-field textarea {
-          min-height: 125px;
-          resize: vertical;
-          line-height: 1.7;
-        }
-
-        .grand-field input::placeholder,
-        .grand-field textarea::placeholder {
-          color: #ac9b91;
-        }
-
-        .grand-field input:focus,
-        .grand-field select:focus,
-        .grand-field textarea:focus {
-          border-color: #a8797d;
-          background: #fff;
-          box-shadow:
-            0 0 0 3px rgba(130, 73, 89, .10),
-            0 0 20px rgba(185, 126, 117, .16);
-          transform: translateY(-1px);
-        }
-
-        .grand-form-grid .full-field {
-          grid-column: 1 / -1;
-          width: 100%;
-        }
-
-        .selection-intro {
-          color: #8b786e;
-          font-size: 12px;
-          line-height: 1.8;
-          margin: -8px 0 22px;
-        }
-
-        .services-load-error {
-          color: #9f3e35;
-          background: #fff0ed;
-          border: 1px solid #edcdc6;
-          border-radius: 7px;
-          padding: 12px 14px;
-          font-size: 11px;
-          line-height: 1.7;
-        }
-
-        .grand-service-group {
-          width: 100%;
-          margin-bottom: 28px;
-        }
-
-        .service-group-heading {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          margin-bottom: 15px;
-        }
-
-        .service-group-heading > span {
-          width: 19px;
-          height: 1px;
-          background: #bd997d;
-        }
-
-        .service-group-heading h3 {
-          font-family: Georgia, serif;
-          color: #82505b;
-          font-size: 15px;
-          font-weight: 400;
-          margin: 0;
-        }
-
-        .grand-selection-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 12px;
-          align-items: stretch;
-        }
-
-        .grand-selection-option {
-          display: flex;
-          align-items: center;
-          justify-content: flex-start;
-          width: 100%;
-          min-width: 0;
-          min-height: 52px;
-          box-sizing: border-box;
-          text-align: left;
-          padding: 12px 14px;
-          border: 1px solid #e6dcd3;
-          border-radius: 7px;
-          background: #fffdfb;
-          color: #69564e;
-          font-family: inherit;
-          font-size: 11px;
-          line-height: 1.5;
-          cursor: pointer;
-          transition: all .25s ease;
-        }
-
-        .grand-selection-option:hover {
-          border-color: #bd9b8b;
-          box-shadow: 0 0 13px rgba(180,131,113,.12);
-          transform: translateY(-1px);
-        }
-
-        .grand-selection-option > span:last-child {
-          flex: 1;
-          min-width: 0;
-          text-align: left;
-          overflow-wrap: anywhere;
-        }
-
-        .selection-box {
-          width: 18px;
-          height: 18px;
-          flex: 0 0 18px;
-          display: grid;
-          place-items: center;
-          border: 1px solid #cdbdb2;
-          border-radius: 4px;
-          color: white;
-          transition: all .25s ease;
-        }
-
-        .grand-selection-option.selected {
-          border-color: #966775;
-          color: #542633;
-          background: linear-gradient(115deg, #f9f0e9, #f4e8e1);
-          box-shadow:
-            0 0 0 1px rgba(135, 76, 91, .08),
-            0 0 16px rgba(155, 102, 112, .12);
-        }
-
-        .grand-selection-option.selected .selection-box {
-          background: #754452;
-          border-color: #754452;
-          box-shadow: 0 0 10px rgba(117,68,82,.35);
-        }
-
-        .selection-summary {
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          background: #f5ebe3;
-          color: #81505b;
-          border: 1px solid #ead9cd;
-          border-radius: 7px;
-          padding: 12px 15px;
-          font-size: 11px;
-        }
-
-        .selection-summary svg {
-          color: #ac825f;
-          filter: drop-shadow(0 0 5px rgba(184,142,98,.35));
-        }
-
-        .last-section {
-          border-bottom: none;
-          padding-bottom: 4px;
-          margin-bottom: 20px;
-        }
-
-        .last-section > .grand-field {
-          width: 100%;
-        }
-
-        .grand-submit-button {
-          width: 100%;
-          min-height: 58px;
-          position: relative;
-          overflow: hidden;
-          border: 1px solid #82505b;
-          border-radius: 7px;
-          background: linear-gradient(105deg, #47202c, #743e4d, #47202c);
-          background-size: 200% 100%;
-          color: #fff5eb;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 13px;
-          font-family: inherit;
-          font-size: 10px;
-          font-weight: 600;
-          letter-spacing: 2px;
-          cursor: pointer;
-          box-shadow:
-            0 8px 25px rgba(78,34,49,.24),
-            0 0 20px rgba(190,142,108,.12);
-          transition: transform .3s ease, box-shadow .3s ease;
-        }
-
-        .grand-submit-button > span,
-        .grand-submit-button > svg {
-          position: relative;
-          z-index: 2;
-        }
-
-        .grand-submit-button:hover:not(:disabled) {
-          transform: translateY(-3px);
-          box-shadow:
-            0 12px 30px rgba(78,34,49,.34),
-            0 0 24px rgba(213,168,119,.34);
-          animation: buttonShimmer 2.5s ease infinite;
-        }
-
-        .grand-submit-button:disabled {
-          opacity: .65;
-          cursor: not-allowed;
-        }
-
-        .submit-shine {
-          position: absolute;
-          top: -40%;
-          left: -45%;
-          width: 25%;
-          height: 180%;
-          transform: rotate(25deg);
-          background: rgba(255,255,255,.14);
-          filter: blur(10px);
-          transition: left .7s ease;
-        }
-
-        .grand-submit-button:hover .submit-shine {
-          left: 125%;
-        }
-
-        .grand-disclaimer {
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 7px;
-          color: #9b897f;
-          font-size: 9px;
-          text-align: center;
-          line-height: 1.8;
-          margin: 18px auto 0;
-          max-width: 550px;
-        }
-
-        .grand-disclaimer svg {
-          color: #a47c68;
-          flex-shrink: 0;
-        }
-
-        .enquiry-success,
-        .enquiry-error {
-          padding: 17px;
-          border-radius: 10px;
-          margin-bottom: 20px;
-        }
-
-        .enquiry-success {
-          display: flex;
-          align-items: flex-start;
-          gap: 13px;
-          color: #2e6441;
-          background: #edf5ed;
-          border: 1px solid #cbded0;
-        }
-
-        .success-icon {
-          width: 35px;
-          height: 35px;
-          flex-shrink: 0;
-          border-radius: 50%;
-          background: #d7ead9;
-          display: grid;
-          place-items: center;
-        }
-
-        .enquiry-success h3 {
-          font-size: 13px;
-          margin: 2px 0 5px;
-        }
-
-        .enquiry-success p {
-          font-size: 11px;
-          line-height: 1.6;
-          margin: 0;
-        }
-
-        .enquiry-success > button {
-          margin-left: auto;
-          background: transparent;
-          border: none;
-          font-size: 21px;
-          color: #53745d;
-          cursor: pointer;
-        }
-
-        .enquiry-error {
-          background: #fff0ed;
-          border: 1px solid #edcdc6;
-          color: #9f3e35;
-          font-size: 12px;
-        }
-
-        .enquiry-side-column {
-          width: 100%;
-          min-width: 0;
-          display: flex;
-          flex-direction: column;
-          gap: 18px;
-          position: sticky;
-          top: 25px;
-        }
-
-        .experience-card {
-          position: relative;
-          overflow: hidden;
-          padding: 33px 26px 25px;
-          border: 1px solid rgba(207,171,136,.38);
-          border-radius: 12px;
-          background: linear-gradient(150deg, rgba(103,53,68,.72), rgba(43,23,32,.96));
-          box-shadow:
-            0 18px 45px rgba(0,0,0,.22),
-            inset 0 1px 0 rgba(255,255,255,.07);
-        }
-
-        .experience-card-glow {
-          position: absolute;
-          width: 200px;
-          height: 200px;
-          right: -80px;
-          top: -90px;
-          background: rgba(210,163,112,.22);
-          filter: blur(55px);
-          pointer-events: none;
-        }
-
-        .side-eyebrow {
-          position: relative;
-          color: #d9b895;
-          font-size: 8px;
-          letter-spacing: 2px;
-          line-height: 1.7;
-          margin: 0 0 24px;
-        }
-
-        .side-star {
-          width: 48px;
-          height: 48px;
-          display: grid;
-          place-items: center;
-          color: #e2c09a;
-          border: 1px solid rgba(222,188,149,.43);
-          border-radius: 50%;
-          background: rgba(255,255,255,.035);
-          box-shadow: 0 0 23px rgba(218,172,129,.15);
-          margin-bottom: 22px;
-          animation: sparklePulse 3s ease-in-out infinite;
-        }
-
-        .experience-card h2 {
-          position: relative;
-          font-family: Georgia, serif;
-          font-size: 29px;
-          line-height: 1.3;
-          font-weight: 400;
-          color: #fff1e6;
-          margin: 0;
-        }
-
-        .experience-card h2 span {
-          color: #d9b18b;
-          font-style: italic;
-        }
-
-        .side-description {
-          color: #ccb6aa;
-          font-size: 11px;
-          line-height: 1.9;
-          margin: 15px 0 25px;
-        }
-
-        .side-divider {
-          height: 1px;
-          background: linear-gradient(90deg, transparent, rgba(213,179,146,.45), transparent);
-          margin: 21px 0;
-        }
-
-        .side-feature {
-          display: flex;
-          align-items: flex-start;
-          gap: 12px;
-          margin: 17px 0;
-        }
-
-        .side-feature > svg {
-          color: #dbb38e;
-          flex-shrink: 0;
-          margin-top: 2px;
-        }
-
-        .side-feature strong,
-        .side-feature small {
-          display: block;
-        }
-
-        .side-feature strong {
-          color: #f1ded1;
-          font-size: 10px;
-          font-weight: 500;
-        }
-
-        .side-feature small {
-          color: #bca297;
-          font-size: 9px;
-          line-height: 1.6;
-          margin-top: 5px;
-        }
-
-        .side-bottom-note {
-          color: #dbb894;
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          font-size: 8px;
-          letter-spacing: 1.4px;
-        }
-
-        .side-help-card {
-          padding: 23px;
-          background: linear-gradient(135deg, #f9f0e8, #efdfd2);
-          border: 1px solid #d6bba4;
-          border-radius: 10px;
-          color: #542633;
-          box-shadow: 0 0 24px rgba(194,143,109,.1);
-        }
-
-        .help-icon {
-          width: 37px;
-          height: 37px;
-          display: grid;
-          place-items: center;
-          border-radius: 50%;
-          color: #744451;
-          border: 1px solid #d5b9a4;
-        }
-
-        .side-help-card h3 {
-          font-family: Georgia, serif;
-          font-size: 20px;
-          font-weight: 400;
-          margin: 15px 0 8px;
-        }
-
-        .side-help-card p {
-          color: #846c61;
-          font-size: 10px;
-          line-height: 1.8;
-          margin: 0 0 15px;
-        }
-
-        .side-help-card a {
-          display: inline-flex;
-          align-items: center;
-          gap: 7px;
-          color: #623441;
-          text-decoration: none;
-          font-size: 10px;
-          font-weight: 600;
-          border-bottom: 1px solid #b99987;
-          padding-bottom: 4px;
-        }
-
-        .side-assurance {
-          padding: 8px 4px;
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        .side-assurance > div {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          color: #bca89d;
-          font-size: 9px;
-          line-height: 1.6;
-        }
-
-        .side-assurance svg {
-          color: #d5af89;
-          flex-shrink: 0;
-        }
-
-        .grand-enquiry-footer {
-          min-height: 72px;
-          padding: 20px 7%;
-          border-top: 1px solid rgba(220,188,156,.15);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 15px;
-          flex-wrap: wrap;
-          color: #bba397;
-          font-size: 8px;
-          letter-spacing: 2px;
-        }
-
-        .grand-enquiry-footer span:first-child {
-          color: #e5cdb8;
-          font-weight: 600;
-        }
-
-        @keyframes ambientMove {
-          from { transform: translate(0, 0) scale(1); }
-          to { transform: translate(45px, 30px) scale(1.17); }
-        }
-
-        @keyframes sparklePulse {
-          0%, 100% {
-            opacity: .8;
-            filter: drop-shadow(0 0 3px rgba(224,187,139,.3));
-          }
-          50% {
-            opacity: 1;
-            filter: drop-shadow(0 0 11px rgba(224,187,139,.85));
-          }
-        }
-
-        @keyframes floatNote {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-7px); }
-        }
-
-        @keyframes buttonShimmer {
-          0%, 100% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-        }
-
-        /* TABLET */
-
-        @media (max-width: 1000px) {
-          .grand-enquiry-layout {
-            width: calc(100% - 44px);
-            grid-template-columns: minmax(0, 1fr) 265px;
-            gap: 20px;
-          }
-
-          .grand-enquiry-form {
-            padding: 28px 24px;
-          }
-        }
-
-        /* MOBILE */
-
-        @media (max-width: 760px) {
-          .grand-enquiry-layout {
-            width: min(650px, calc(100% - 32px));
-            grid-template-columns: minmax(0, 1fr);
-            gap: 25px;
-          }
-
-          .enquiry-side-column {
-            position: static;
-            width: 100%;
-          }
-
-          .experience-card {
-            grid-row: auto;
-          }
-
-          .hero-floating-note {
-            display: none;
-          }
-
-          .grand-enquiry-hero {
-            min-height: 390px;
-            padding-top: 65px;
-          }
-        }
-
-        @media (max-width: 550px) {
-          .grand-enquiry-header {
-            height: 72px;
-            padding: 0 5%;
-          }
-
-          .brand-monogram {
-            width: 35px;
-            height: 35px;
-            font-size: 17px;
-          }
-
-          .brand-copy strong {
-            font-size: 9px;
-          }
-
-          .brand-copy small {
-            font-size: 7px;
-          }
-
-          .enquiry-back {
-            font-size: 10px;
-          }
-
-          .grand-enquiry-hero {
-            min-height: 350px;
-            padding: 62px 18px 65px;
-          }
-
-          .hero-tag {
-            gap: 7px;
-            font-size: 7px;
-            letter-spacing: 1.8px;
-          }
-
-          .tag-line {
-            width: 19px;
-          }
-
-          .grand-enquiry-hero h1 {
-            font-size: clamp(39px, 10vw, 54px);
-            letter-spacing: -1.2px;
-          }
-
-          .grand-enquiry-hero > .hero-content > p {
-            font-size: 11px;
-          }
-
-          .grand-enquiry-layout {
-            width: calc(100% - 26px);
-            margin-bottom: 65px;
-          }
-
-          .grand-enquiry-form {
-            padding: 24px 17px;
-            border-radius: 11px;
-          }
-
-          .form-intro h2 {
-            font-size: 25px;
-          }
-
-          .grand-form-grid,
-          .grand-selection-grid {
-            grid-template-columns: minmax(0, 1fr);
-            gap: 18px;
-          }
-
-          .grand-form-grid .full-field {
-            grid-column: auto;
-          }
-
-          .section-heading {
-            gap: 11px;
-          }
-
-          .section-heading h2 {
-            font-size: 18px;
-          }
-
-          .section-number {
-            width: 35px;
-            height: 35px;
-            flex-basis: 35px;
-          }
-
-          .enquiry-side-column {
-            display: flex;
-          }
-
-          .grand-enquiry-footer {
-            justify-content: center;
-            text-align: center;
-            flex-direction: column;
-            gap: 10px;
-          }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .enquiry-ambient,
-          .hero-tag svg,
-          .hero-floating-note,
-          .side-star {
-            animation: none;
-          }
-
-          .grand-enquiry-page *,
-          .grand-enquiry-page *::before,
-          .grand-enquiry-page *::after {
-            scroll-behavior: auto !important;
-            transition-duration: .01ms !important;
-          }
-        }
-      `}</style>
     </main>
   );
 }
+
+const pageStyles = `
+.mm-plan {min-height:100vh;background:#ddd0bb;color:#382329}
+.mm-plan *, .mm-plan *::before, .mm-plan *::after {box-sizing:border-box}
+.mm-plan-wrap {width:min(1180px, calc(100% - 48px));margin-inline:auto}
+.mm-plan-header {background:#29111c;color:#e8dcc7;border-bottom:1px solid rgba(232,220,199,.18)}
+.mm-plan-header-inner {width:min(1180px,calc(100% - 48px));min-height:76px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:18px}
+.mm-plan-brand {display:flex;align-items:center;gap:12px;color:#e8dcc7}
+.mm-plan-monogram {width:44px;height:44px;display:grid;place-items:center;border:1px solid #c6a68d;font-family:"Playfair Display",serif;font-size:22px;flex-shrink:0}
+.mm-plan-brand strong,.mm-plan-brand small {display:block}
+.mm-plan-brand strong {font-size:13px;letter-spacing:2px}
+.mm-plan-brand small {font-size:10px;margin-top:4px;color:#d4bcb3}
+.mm-plan-back {display:inline-flex;align-items:center;gap:8px;color:#e8dcc7;font-size:13px;white-space:nowrap}
+.mm-plan-hero {background:linear-gradient(115deg,#29111c,#481b2b);color:#f5e8d7;padding:44px 0 49px}
+.mm-plan-hero h1 {font-family:"Playfair Display",serif;font-size:clamp(36px,5vw,60px);line-height:1.12;font-weight:500;margin:0 0 12px}
+.mm-plan-hero h1 em {color:#d1ae95;font-weight:500}
+.mm-plan-hero p {max-width:660px;font-size:14px;color:#e0c9c1;line-height:1.8;margin:0}
+.mm-plan-layout {
+  display: block;
+  width: min(900px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 32px 0 55px;
+}.mm-plan-form,.mm-plan-form-content {min-width:0;margin:0;border:0;padding:0}
+.mm-plan-form-content {display:grid;gap:18px}
+.mm-plan-card {background:#f1e6d5;border:1px solid #cdbda6;border-radius:14px;padding:clamp(20px,3vw,32px)}
+.mm-plan-section-head {margin-bottom:21px}
+.mm-plan-section-head h2,.mm-plan-summary h2,.mm-plan-success h2 {font-family:"Playfair Display",serif;font-weight:500;line-height:1.25;font-size:27px;color:#481b2b}
+.mm-plan-section-head p {font-size:13px;color:#735e55;line-height:1.65;margin-top:6px}
+.mm-plan-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.mm-plan-field {display:flex;flex-direction:column;gap:8px;min-width:0}
+.mm-plan-field > span,.mm-plan-event-fieldset legend {font-size:13px;font-weight:600;color:#481b2b}
+.mm-plan-field b,.mm-plan-event-fieldset b {color:#a12d3a}
+.mm-plan-field small {font-size:11px;font-weight:400;color:#806b60;margin-left:5px}
+.mm-plan-full {grid-column:1/-1}
+.mm-plan-field input,.mm-plan-field textarea,.mm-plan-search input {font:inherit;font-size:14px;color:#382329;min-width:0}
+.mm-plan-field input,.mm-plan-field textarea {width:100%;border:1px solid #cbb99f;border-radius:9px;background:#fbf4e8;padding:13px 14px;min-height:48px;outline:none}
+.mm-plan-field input[type=date] {color-scheme:light}
+.mm-plan-field textarea {resize:vertical;line-height:1.5}
+.mm-plan-field input::placeholder,.mm-plan-field textarea::placeholder,.mm-plan-search input::placeholder {color:#8b7568}
+.mm-plan-field input:focus,.mm-plan-field textarea:focus,.mm-plan-search:focus-within {border-color:#713b4d;box-shadow:0 0 0 3px rgba(113,59,77,.12)}
+.mm-plan-event-fieldset {border:0;margin:0 0 22px;padding:0;min-width:0}
+.mm-plan-event-fieldset legend {margin-bottom:11px}
+.mm-plan-event-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mm-plan-event-option {position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;min-height:100px;padding:15px 30px 15px 14px;border:1px solid #cbb99f;border-radius:10px;background:#fbf4e8;color:#713b4d;cursor:pointer;transition:background .2s,border-color .2s}
+.mm-plan-event-option input {position:absolute;opacity:0;width:1px;height:1px}
+.mm-plan-event-option > span:not(.mm-plan-radio-mark) {font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.mm-plan-event-option:hover,.mm-plan-service-option:hover {border-color:#713b4d;background:#f5e7d7}
+.mm-plan-event-option.is-selected,.mm-plan-service-option.is-selected {border-color:#713b4d;background:#ead6d5;color:#481b2b;box-shadow:inset 0 0 0 1px #713b4d}
+.mm-plan-event-option:focus-within {outline:2px solid #713b4d;outline-offset:3px}
+.mm-plan-radio-mark {display:grid;place-items:center;position:absolute;top:12px;right:12px;width:17px;height:17px;border:1px solid #b29a92;border-radius:50%}
+.mm-plan-event-option.is-selected .mm-plan-radio-mark,.mm-plan-service-option.is-selected .mm-plan-checkbox {background:#481b2b;color:#fff;border-color:#481b2b}
+.mm-plan-selection-heading {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.mm-plan-count {display:flex;align-items:center;gap:6px;border-radius:20px;background:#e0c8ca;color:#481b2b;font-size:12px;font-weight:600;padding:8px 12px}
+.mm-plan-search {display:flex;align-items:center;gap:10px;padding:12px 14px;min-height:48px;border:1px solid #cbb99f;background:#fbf4e8;border-radius:9px;color:#806b60}
+.mm-plan-search input {width:100%;border:0;background:none;outline:none;flex:1}
+.mm-plan-tabs {display:flex;flex-wrap:wrap;gap:8px;margin-block:15px 23px}
+.mm-plan-tabs button {border:1px solid #cbb99f;border-radius:30px;background:transparent;color:#713b4d;padding:9px 15px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.mm-plan-tabs button:hover {background:#e8dcc7}
+.mm-plan-tabs button.is-selected {background:#481b2b;color:#f1e6d5;border-color:#481b2b}
+.mm-plan-service-group + .mm-plan-service-group {margin-top:23px}
+.mm-plan-service-group h3 {display:flex;align-items:center;gap:9px;font-size:15px;color:#481b2b;margin-bottom:12px}
+.mm-plan-service-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mm-plan-service-option {width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;text-align:left;border:1px solid #cbb99f;border-radius:10px;background:#fbf4e8;color:#4f382f;padding:13px 15px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background .2s,border-color .2s}
+.mm-plan-service-option > span:first-child {min-width:0;overflow-wrap:anywhere}
+.mm-plan-checkbox {width:22px;height:22px;border:1.5px solid #b29a92;display:grid;place-items:center;border-radius:6px;flex-shrink:0}
+.mm-plan-primary,.mm-plan-secondary {display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:12px 18px;border:1px solid #481b2b;border-radius:9px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:center;transition:background .2s}
+.mm-plan-primary {background:#481b2b;color:#f1e6d5}
+.mm-plan-primary:hover:not(:disabled) {background:#713b4d}
+.mm-plan-secondary {background:transparent;color:#481b2b;min-height:40px}
+.mm-plan-secondary:hover {background:#e8dcc7}
+.mm-plan button:disabled {opacity:.65;cursor:not-allowed}
+.mm-plan button:focus-visible,.mm-plan a:focus-visible {outline:2px solid #a46d78;outline-offset:3px}
+.mm-plan-submit {width:100%;margin-top:22px;min-height:53px;font-size:14px}
+.mm-plan-disclaimer {display:flex;align-items:flex-start;gap:8px;color:#735e55;font-size:11px;line-height:1.65;margin-top:13px}
+.mm-plan-disclaimer svg {flex-shrink:0;color:#713b4d;margin-top:1px}
+.mm-plan-summary {position:sticky;top:24px;background:#481b2b;color:#f1e6d5;padding:25px;border-radius:14px;min-width:0}
+.mm-plan-summary h2 {color:#f1e6d5;margin-bottom:23px}
+.mm-plan-summary-event {display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid rgba(232,220,199,.22)}
+.mm-plan-summary-event svg {color:#d4b69c;flex-shrink:0}
+.mm-plan-summary-event > div {min-width:0}
+.mm-plan-summary-event span {display:block;color:#d1b6ab;font-size:11px;margin-bottom:5px}
+.mm-plan-summary-event strong {font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.mm-plan-summary-event p {color:#e4cfc4;font-size:12px;line-height:1.6;margin-top:4px;overflow-wrap:anywhere}
+.mm-plan-summary-service-head {display:flex;justify-content:space-between;align-items:center;gap:10px;margin-block:22px 12px}
+.mm-plan-summary-service-head h3 {font-size:13px;font-weight:600}
+.mm-plan-summary-service-head > span {background:#e8dcc7;color:#481b2b;padding:4px 9px;border-radius:15px;font-size:11px;font-weight:700}
+.mm-plan-summary-list {display:grid;gap:5px;max-height:180px;overflow-y:auto;overscroll-behavior:contain}
+.mm-plan-summary-list > div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;background:rgba(232,220,199,.1);border-radius:6px;font-size:12px;overflow-wrap:anywhere}
+.mm-plan-summary-list > div > span {min-width:0}
+.mm-plan-summary-list button {display:grid;place-items:center;flex-shrink:0;width:26px;height:26px;border:0;background:transparent;color:#f1e6d5;cursor:pointer}
+.mm-plan-summary-empty,.mm-plan-summary-note {font-size:12px;color:#dec8bf;line-height:1.7}
+.mm-plan-side-submit {width:100%;margin-top:21px;background:#e8dcc7;color:#481b2b;border-color:#e8dcc7}
+.mm-plan-side-submit:hover:not(:disabled) {background:#f4e9d8}
+.mm-plan-summary-note {margin-top:15px}
+.mm-plan-help {display:flex;align-items:center;gap:8px;color:#f1e6d5;border-top:1px solid rgba(232,220,199,.22);padding-top:16px;margin-top:17px;font-size:12px}
+.mm-plan-state {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;min-height:100px;text-align:center;color:#735e55;font-size:13px;line-height:1.6}
+.mm-plan-error {background:#f3dada;color:#943535;border-radius:8px;padding:13px;margin-top:15px;font-size:13px;line-height:1.6}
+.mm-plan-error p + button {margin-top:10px}
+.mm-plan-success {min-height:320px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 20px;gap:18px}
+.mm-plan-success > svg {color:#28804e}
+.mm-plan-success p {max-width:520px;color:#735e55;line-height:1.7}
+.mm-plan-success-actions {display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+.mm-plan-footer {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#29111c;color:#d8c1b5;padding:25px max(24px,calc((100% - 1180px)/2));font-size:11px}
+.mm-plan-footer span:first-child {letter-spacing:1.5px;color:#e8dcc7}
+.mm-plan-spin {animation:mmPlanSpin .9s linear infinite}
+@keyframes mmPlanSpin {to {transform:rotate(360deg)}}
+@media(max-width:950px) {
+  .mm-plan-layout {grid-template-columns:minmax(0,1fr)}
+  .mm-plan-summary {position:static}
+  .mm-plan-side-submit {display:none}
+}
+@media(max-width:550px) {
+  .mm-plan-wrap,.mm-plan-header-inner {width:calc(100% - 28px)}
+  .mm-plan-header-inner {min-height:65px;gap:10px}
+  .mm-plan-monogram {width:36px;height:36px;font-size:18px}
+  .mm-plan-brand {gap:8px}
+  .mm-plan-brand strong {font-size:10px;letter-spacing:1px}
+  .mm-plan-brand small {font-size:8px}
+  .mm-plan-back {font-size:11px;gap:4px}
+  .mm-plan-hero {padding:32px 0 35px}
+  .mm-plan-hero h1 {font-size:36px}
+  .mm-plan-hero p {font-size:13px}
+  .mm-plan-layout {gap:18px;padding-block:18px 36px}
+  .mm-plan-card {padding:19px}
+  .mm-plan-section-head h2,.mm-plan-summary h2 {font-size:23px}
+  .mm-plan-fields,.mm-plan-service-grid {grid-template-columns:minmax(0,1fr)}
+  .mm-plan-event-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mm-plan-summary {padding:21px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .mm-plan-spin {animation:none}
+  .mm-plan-event-option,.mm-plan-service-option,.mm-plan-primary {transition:none}
+}
+  .mm-plan-hero .mm-plan-wrap {
+  text-align: center;
+}
+
+.mm-plan-hero p {
+  margin: 0 auto;
+}
+
+@media (max-width: 550px) {
+  .mm-plan-layout {
+    width: calc(100% - 28px);
+    padding: 18px 0 36px;
+  }
+}
+  /* ENQUIRY BACKGROUND WAVES */
+
+.mm-plan {
+  position: relative;
+  isolation: isolate;
+}
+
+.mm-plan-wave-background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mm-plan-wave-side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(0px, calc((100% - 900px) / 2), 500px);
+  overflow: hidden;
+}
+
+.mm-plan-wave-left {
+  left: 0;
+}
+
+.mm-plan-wave-right {
+  right: 0;
+}
+
+.mm-plan-wave-side span {
+  position: absolute;
+  width: 700px;
+  height: 350px;
+  border: 1.5px solid rgba(113, 59, 77, 0.24);
+  border-radius: 50%;
+  animation: mmPlanWaveFlow 12s ease-in-out
+    infinite alternate;
+}
+
+.mm-plan-wave-left span {
+  left: -490px;
+  top: 30%;
+}
+
+.mm-plan-wave-right span {
+  right: -490px;
+  top: 45%;
+  animation-direction: alternate-reverse;
+}
+
+.mm-plan-wave-side span:nth-child(2) {
+  margin-top: 22px;
+  animation-delay: -4s;
+}
+
+.mm-plan-wave-side span:nth-child(3) {
+  margin-top: 44px;
+  animation-delay: -8s;
+}
+
+@keyframes mmPlanWaveFlow {
+  0% {
+    transform: translate(0, 0) rotate(-20deg);
+  }
+
+  50% {
+    transform: translate(15px, -25px) rotate(-15deg);
+  }
+
+  100% {
+    transform: translate(-10px, 12px) rotate(-25deg);
+  }
+}
+
+/* KEEP WAVES AWAY FROM MOBILE CONTENT */
+
+@media (max-width: 1000px) {
+  .mm-plan-wave-background {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-plan-wave-side span {
+    animation: none;
+  }
+}
+`;
